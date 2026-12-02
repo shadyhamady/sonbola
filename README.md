@@ -36,8 +36,16 @@ Building the second Android app after the first can leave it without the generat
 crate's build script output is cached per target, not per app); `cargo clean -p tauri --target aarch64-linux-android`
 before switching apps fixes it.
 
-Windows and Linux installers are built by `.github/workflows/release.yml` when a `v*` tag is pushed
-(e.g. `git tag v0.1.0 && git push --tags`); the workflow creates a draft GitHub release.
+Pushing a `v*` tag runs `.github/workflows/release.yml`, which creates a draft GitHub release with the Windows
+installers (online and offline WebView2) and the signed `Sonbola-POS_<version>.apk` and `Sonbola-Manager_<version>.apk`.
+The three apps must carry the same version (`apps/*/tauri.conf.json`); the workflow stops otherwise.
+
+The APKs are signed with one release key whose secrets must exist in the repository (`ANDROID_KEYSTORE_BASE64`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`). Keep an offline backup of the key: without it, installed apps cannot
+be updated in place. Local release builds sign when `apps/<app>/gen/android/keystore.properties` exists (git-ignored).
+
+The APKs are installed by hand (allow installs from unknown sources). The Android apps draw with the system WebView;
+on devices without Google Play, update "Android System WebView" by sideloading its APK if the layout looks broken.
 
 ## Data
 

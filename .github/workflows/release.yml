@@ -1,5 +1,10 @@
-# Builds macOS (Apple Silicon + Intel), Linux and Windows installers and attaches them to a draft
-# GitHub release. Based on the official Tauri v2 pipeline: https://v2.tauri.app/distribute/pipelines/github/
+# Builds the Windows installers (management app) and the two signed Android APKs (POS tablet, manager phone) and
+# attaches them to a draft GitHub release. Windows part based on https://v2.tauri.app/distribute/pipelines/github/
+#
+# Android signing secrets (Settings → Secrets and variables → Actions):
+#   ANDROID_KEYSTORE_BASE64   base64 of sonbola-release.jks
+#   ANDROID_KEYSTORE_PASSWORD store and key password
+#   ANDROID_KEY_ALIAS         key alias (sonbola)
 name: 'release'
 
 on:
@@ -9,13 +14,14 @@ on:
       - 'v*'
 
 jobs:
-  # Create the draft release once; parallel matrix jobs creating it themselves race into duplicate drafts.
+  # Create the draft release once; parallel jobs creating it themselves race into duplicate drafts.
   create-release:
     permissions:
       contents: write
     runs-on: ubuntu-latest
     outputs:
       release_id: ${{ steps.create.outputs.release_id }}
+      version: ${{ steps.create.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - id: create
@@ -23,16 +29,23 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version=$(jq -r .version apps/desktop/tauri.conf.json)
+          # Devices refuse to sync with a PC of another API version; ship the three apps with one version.
+          for app in pos manager; do
+            v=$(jq -r .version "apps/$app/tauri.conf.json")
+            if [ "$v" != "$version" ]; then echo "::error::apps/$app is $v, apps/desktop is $version"; exit 1; fi
+          done
           id=$(gh api "repos/${{ github.repository }}/releases" --jq ".[] | select(.tag_name == \"v$version\") | .id" | head -1)
           if [ -z "$id" ]; then
             id=$(gh api -X POST "repos/${{ github.repository }}/releases" \
               -f tag_name="v$version" -f target_commitish="${{ github.sha }}" \
-              -f name="Sonbola v$version" -f body='حمّل المثبّت المناسب لنظامك من الملفات أدناه.' \
+              -f name="Sonbola v$version" \
+              -f body='الحاسوب (ويندوز): المثبّت. نقطة البيع (تابلت أندرويد): Sonbola-POS. المدير (هاتف أندرويد): Sonbola-Manager. ثبّت الإصدار نفسه على الأجهزة الثلاثة.' \
               -F draft=true --jq .id)
           fi
           echo "release_id=$id" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-  publish-tauri:
+  publish-windows:
     needs: create-release
     permissions:
       contents: write
@@ -40,27 +53,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: 'macos-latest' # Apple Silicon
-            args: '--target aarch64-apple-darwin'
-          - platform: 'macos-latest' # Intel
-            args: '--target x86_64-apple-darwin'
-          - platform: 'ubuntu-22.04'
-            args: ''
-          - platform: 'windows-latest' # online: small installer, downloads WebView2 only if missing
-            args: ''
-          - platform: 'windows-latest' # offline: embeds the WebView2 installer (~130 MB larger)
-            args: '--config apps/desktop/tauri.offline.conf.json'
+          - args: '' # online: small installer, downloads WebView2 only if missing
+          - args: '--config apps/desktop/tauri.offline.conf.json' # offline: embeds WebView2 (~130 MB larger)
             pattern: '[name]_[version]_[arch]-offline[setup][ext]'
 
-    runs-on: ${{ matrix.platform }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
-
-      - name: install dependencies (ubuntu only)
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - uses: pnpm/action-setup@v4
         with:
@@ -74,8 +73,6 @@ jobs:
 
       - name: install Rust stable
         uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -93,5 +90,96 @@ jobs:
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
           args: ${{ matrix.args }}
-          # The offline Windows build would otherwise upload under the same file names as the online one.
+          # The offline build would otherwise upload under the same file names as the online one.
           releaseAssetNamePattern: ${{ matrix.pattern || '[name]_[version]_[platform]_[arch][setup][ext]' }}
+
+  publish-android:
+    needs: create-release
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: '27.3.13750724'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: setup node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: install NDK
+        run: |
+          sdkmanager --install "ndk;$NDK_VERSION"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: 'aarch64-linux-android,armv7-linux-androideabi'
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target'
+
+      - name: install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::ANDROID_KEYSTORE_BASE64 secret is not set"; exit 1; fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/sonbola-release.jks"
+          for app in pos manager; do
+            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$RUNNER_TEMP/sonbola-release.jks" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEYSTORE_PASSWORD" \
+              > "apps/$app/gen/android/keystore.properties"
+          done
+
+      # Each app gets its own Cargo target dir: the tauri crate's build script writes the app's TauriActivity.kt
+      # and is not rerun for a second app sharing the same target dir. Absolute, because the Gradle build calls
+      # back into cargo from apps/<app>, where a relative path would point somewhere else.
+      - name: build POS APK
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/android-pos
+        run: pnpm pos android build --apk --target aarch64 armv7
+
+      - name: build manager APK
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/android-manager
+        run: pnpm manager android build --apk --target aarch64 armv7
+
+      - name: upload APKs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+          VERSION: ${{ needs.create-release.outputs.version }}
+        run: |
+          upload() {
+            local file="$1" name="$2"
+            # Re-runs replace the previous upload.
+            old=$(gh api "repos/${{ github.repository }}/releases/$RELEASE_ID/assets" --jq ".[] | select(.name == \"$name\") | .id")
+            if [ -n "$old" ]; then gh api -X DELETE "repos/${{ github.repository }}/releases/assets/$old"; fi
+            gh api -X POST "https://uploads.github.com/repos/${{ github.repository }}/releases/$RELEASE_ID/assets?name=$name" \
+              -H 'Content-Type: application/vnd.android.package-archive' --input "$file" > /dev/null
+          }
+          upload apps/pos/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "Sonbola-POS_${VERSION}.apk"
+          upload apps/manager/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "Sonbola-Manager_${VERSION}.apk"
