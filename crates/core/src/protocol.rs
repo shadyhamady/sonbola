@@ -58,7 +58,7 @@ pub struct PairingQr {
     pub code: String,
 }
 
-#[derive(Serialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Hello {
     pub server_id: String,
@@ -120,7 +120,7 @@ pub struct OpsRequest {
     pub ops: Vec<Op>,
 }
 
-#[derive(Serialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct OpResult {
     pub uuid: String,
@@ -132,7 +132,7 @@ pub struct OpResult {
     pub result_id: Option<i64>,
 }
 
-#[derive(Serialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct OpsResponse {
     pub results: Vec<OpResult>,
