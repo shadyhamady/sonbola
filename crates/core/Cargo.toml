@@ -1,0 +1,10 @@
+[package]
+name = "sonbola-core"
+version = "0.3.0"
+edition = "2024"
+
+[dependencies]
+rusqlite = { workspace = true }
+serde = { workspace = true }
+thiserror = "2"
+sha2 = "0.10"

@@ -1,4 +1,4 @@
-// Mirrors `unit_costs` in src-tauri/src/services/catalog.rs. Keep the two in sync.
+// Mirrors `unit_costs` in crates/core/src/services/catalog.rs. Keep the two in sync.
 import type { PayMode, Unit } from '../api/types';
 
 export function weightKg(unit: Unit, qty: number): number | null {

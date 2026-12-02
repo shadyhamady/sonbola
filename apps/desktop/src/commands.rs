@@ -5,9 +5,9 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Manager, State};
 
 use crate::AppState;
-use crate::error::AppResult;
-use crate::models::*;
-use crate::services::{backup, catalog, demo, pin, diesel, expenses, inventory, production, purchases, reports, sales, settings, shifts, staff, suppliers};
+use sonbola_core::error::AppResult;
+use sonbola_core::models::*;
+use sonbola_core::services::{backup, catalog, demo, pin, diesel, expenses, inventory, production, purchases, reports, sales, settings, shifts, staff, suppliers};
 
 #[tauri::command]
 pub fn get_settings(state: State<AppState>) -> AppResult<Settings> {
@@ -353,9 +353,9 @@ pub fn export_backup(state: State<AppState>, path: String) -> AppResult<()> {
 /// `<app data>/backups/before-import-<timestamp>.sonbola`.
 #[tauri::command]
 pub fn import_backup(app: AppHandle, state: State<AppState>, path: String) -> AppResult<()> {
-    let dir = app.path().app_data_dir().map_err(|e| crate::error::AppError::Validation(e.to_string()))?.join("backups");
+    let dir = app.path().app_data_dir().map_err(|e| sonbola_core::error::AppError::Validation(e.to_string()))?.join("backups");
     std::fs::create_dir_all(&dir)?;
-    let safety = dir.join(format!("before-import-{}.sonbola", crate::db::now_ms()));
+    let safety = dir.join(format!("before-import-{}.sonbola", sonbola_core::db::now_ms()));
     backup::import_from(&mut state.0.lock().unwrap(), &PathBuf::from(path), Some(&safety))
 }
 

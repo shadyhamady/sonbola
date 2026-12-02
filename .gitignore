@@ -27,5 +27,5 @@ dist-ssr
 *.xlsx
 
 # Rust
-src-tauri/target
+/target
 .impeccable/

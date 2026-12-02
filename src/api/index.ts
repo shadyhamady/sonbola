@@ -1,4 +1,4 @@
-// One function per Tauri command (src-tauri/src/commands.rs).
+// One function per Tauri command (apps/desktop/src/commands.rs).
 import { invoke } from '@tauri-apps/api/core';
 import type {
   Category,

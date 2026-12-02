@@ -1,4 +1,4 @@
-// Mirrors src-tauri/src/models.rs (serde camelCase). Money fields ending in `Milli` are thousandths.
+// Mirrors crates/core/src/models.rs (serde camelCase). Money fields ending in `Milli` are thousandths.
 
 export type Unit = 'kg' | 'g' | 'l' | 'ml' | 'pcs' | 'pack' | 'tray';
 export type Method = 'cash' | 'card' | 'bank_transfer' | 'other';

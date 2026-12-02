@@ -3233,13 +3233,20 @@ name = "sonbola"
 version = "0.3.0"
 dependencies = [
  "rusqlite",
- "serde",
- "serde_json",
- "sha2",
+ "sonbola-core",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
+]
+
+[[package]]
+name = "sonbola-core"
+version = "0.3.0"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "sha2",
  "thiserror 2.0.21",
 ]
 

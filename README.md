@@ -14,13 +14,13 @@ Prerequisites: Node 22, pnpm, Rust (stable), Xcode command-line tools on macOS.
 pnpm install
 pnpm tauri dev        # run the app
 pnpm test             # frontend unit tests (vitest)
-cd src-tauri && cargo test   # backend service tests
+cargo test           # backend service tests (Cargo workspace at the repo root)
 ```
 
 ## Build
 
 ```sh
-pnpm tauri build      # macOS: src-tauri/target/release/bundle/{macos,dmg}
+pnpm tauri build      # macOS: target/release/bundle/{macos,dmg}
 ```
 
 Windows and Linux installers are built by `.github/workflows/release.yml` when a `v*` tag is pushed
@@ -30,12 +30,13 @@ Windows and Linux installers are built by `.github/workflows/release.yml` when a
 
 All data lives in one SQLite file, `sonbola.db`, in the app data directory
 (macOS: `~/Library/Application Support/com.sonbola.app/`). Back it up by copying the file while the app is closed.
-Schema migrations are in `src-tauri/migrations/` and run on startup (`PRAGMA user_version`).
+Schema migrations are in `crates/core/migrations/` and run on startup (`PRAGMA user_version`).
 
 ## Layout
 
-- `src-tauri/src/services/` — business rules (costing, production, purchases, shifts, reports…), unit-tested.
-- `src-tauri/src/commands.rs` — one Tauri command per service function.
+- `crates/core/` — schema, migrations and business rules (costing, production, purchases, shifts, reports…),
+  unit-tested; no Tauri dependency.
+- `apps/desktop/` — the Tauri desktop app; `src/commands.rs` has one Tauri command per service function.
 - `src/api/` — typed command wrappers and Arabic labels; `src/pages/`, `src/pos/` — screens.
 - `src/lib/costing.ts` mirrors the Rust `unit_costs` formula for live previews; keep them in sync.
 

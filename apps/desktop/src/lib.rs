@@ -1,8 +1,6 @@
 pub mod commands;
-pub mod db;
-pub mod error;
-pub mod models;
-pub mod services;
+
+use sonbola_core::db;
 
 use std::sync::Mutex;
 
