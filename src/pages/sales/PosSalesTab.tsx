@@ -1,23 +1,19 @@
 import { invoiceCount } from '../../lib/arabic';
 import { Fragment, useState } from 'react';
-import { ActionIcon, Badge, Button, Stack, Table, Text } from '@mantine/core';
-import { modals } from '@mantine/modals';
+import { ActionIcon, Badge, Stack, Table, Text } from '@mantine/core';
 import { IconChevronDown, IconChevronLeft } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { listSales, voidSale } from '../../api';
-import { useOpenShift } from '../../components/PaymentFields';
+import { listSales } from '../../api';
 import { RangePicker, useRange } from '../../components/RangePicker';
 import { formatDateTime } from '../../lib/dates';
-import { useMutate } from '../../lib/useMutate';
 import { useMoney } from '../../lib/useSettings';
 
+/** Read-only: sales are made and voided on the POS tablet. */
 export function PosSalesTab() {
   const { fmt } = useMoney();
   const [range, setRange] = useRange();
   const { data: sales = [] } = useQuery({ queryKey: ['list_sales', range], queryFn: () => listSales(range) });
-  const { data: openShift } = useOpenShift();
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
-  const voidMut = useMutate(voidSale, 'تم إلغاء الفاتورة');
 
   const toggle = (id: number) =>
     setExpanded((prev) => {
@@ -44,13 +40,12 @@ export function PosSalesTab() {
               <Table.Th>الإجمالي</Table.Th>
               <Table.Th>الربح الإجمالي</Table.Th>
               <Table.Th>الحالة</Table.Th>
-              <Table.Th />
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
             {sales.length === 0 && (
               <Table.Tr>
-                <Table.Td colSpan={8}>
+                <Table.Td colSpan={7}>
                   <Text c="dimmed" ta="center">
                     لا توجد فواتير في هذه الفترة
                   </Text>
@@ -87,32 +82,10 @@ export function PosSalesTab() {
                         </Badge>
                       )}
                     </Table.Td>
-                    <Table.Td>
-                      {!voided && openShift?.id === s.shiftId && (
-                        <Button
-                          size="xs"
-                          color="red"
-                          variant="light"
-                          loading={voidMut.isPending && voidMut.variables === s.id}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            modals.openConfirmModal({
-                              title: 'إلغاء الفاتورة',
-                              children: <Text size="sm">{`هل تريد إلغاء الفاتورة رقم ${s.id}؟ ستتم إعادة الكميات إلى المخزون.`}</Text>,
-                              labels: { confirm: 'إلغاء الفاتورة', cancel: 'تراجع' },
-                              confirmProps: { color: 'red' },
-                              onConfirm: () => voidMut.mutate(s.id),
-                            });
-                          }}
-                        >
-                          إلغاء الفاتورة
-                        </Button>
-                      )}
-                    </Table.Td>
                   </Table.Tr>
                   {isOpen && (
                     <Table.Tr>
-                      <Table.Td colSpan={8} bg="var(--mantine-color-gray-0)">
+                      <Table.Td colSpan={7} bg="var(--mantine-color-gray-0)">
                         <Table withRowBorders={false} verticalSpacing={4}>
                           <Table.Thead>
                             <Table.Tr>
@@ -154,7 +127,7 @@ export function PosSalesTab() {
                 <Table.Td colSpan={3}>{`الإجمالي (${invoiceCount(active.length)})`}</Table.Td>
                 <Table.Td>{fmt(totalMilli)}</Table.Td>
                 <Table.Td>{fmt(grossMilli)}</Table.Td>
-                <Table.Td colSpan={2} />
+                <Table.Td />
               </Table.Tr>
             </Table.Tfoot>
           )}

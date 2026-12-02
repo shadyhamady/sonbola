@@ -266,33 +266,13 @@ pub fn get_open_shift(state: State<AppState>) -> AppResult<Option<Shift>> {
 }
 
 #[tauri::command]
-pub fn open_shift(state: State<AppState>, input: OpenShiftInput) -> AppResult<Shift> {
-    shifts::open_shift(&state.0.lock().unwrap(), input)
-}
-
-#[tauri::command]
 pub fn shift_summary(state: State<AppState>, id: i64) -> AppResult<ShiftSummary> {
     shifts::shift_summary(&state.0.lock().unwrap(), id)
 }
 
 #[tauri::command]
-pub fn close_shift(state: State<AppState>, input: CloseShiftInput) -> AppResult<ShiftSummary> {
-    shifts::close_shift(&mut state.0.lock().unwrap(), input)
-}
-
-#[tauri::command]
 pub fn list_shifts(state: State<AppState>, range: Range) -> AppResult<Vec<ShiftSummary>> {
     shifts::list_shifts(&state.0.lock().unwrap(), range)
-}
-
-#[tauri::command]
-pub fn create_sale(state: State<AppState>, input: SaleInput) -> AppResult<Sale> {
-    sales::create_sale(&mut state.0.lock().unwrap(), input)
-}
-
-#[tauri::command]
-pub fn void_sale(state: State<AppState>, id: i64) -> AppResult<()> {
-    sales::void_sale(&mut state.0.lock().unwrap(), id)
 }
 
 #[tauri::command]

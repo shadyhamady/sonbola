@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { AppShell, Badge, Button, Group, NavLink, ScrollArea, Text, Title } from '@mantine/core';
+import { AppShell, Badge, Group, NavLink, ScrollArea, Text, Title } from '@mantine/core';
 import {
   IconBuildingStore,
   IconCash,
@@ -11,7 +11,6 @@ import {
   IconPackage,
   IconReceipt,
   IconSettings,
-  IconShoppingCart,
   IconToolsKitchen2,
   IconTruckDelivery,
   IconUsers,
@@ -69,17 +68,16 @@ const NAV: { title: string | null; items: NavItem[] }[] = [
 interface Props {
   page: PageKey;
   onNavigate: (page: PageKey) => void;
-  onPos: () => void;
   children: ReactNode;
 }
 
-export function AdminShell({ page, onNavigate, onPos, children }: Props) {
+export function AdminShell({ page, onNavigate, children }: Props) {
   const { data: settings } = useSettings();
   const { data: openShift } = useOpenShift();
   return (
     <AppShell header={{ height: 64 }} navbar={{ width: 248, breakpoint: 0 }} padding="lg">
       <AppShell.Header style={{ background: 'var(--mantine-color-body)', borderColor: '#ececf1' }}>
-        <Group h="100%" px="lg" justify="space-between">
+        <Group h="100%" px="lg">
           <Group gap="md" wrap="nowrap">
             {/* h1: the app name; page titles are h2 and in-page sections h3. */}
             <Title order={1} size="h3" c="var(--ink)">
@@ -95,15 +93,6 @@ export function AdminShell({ page, onNavigate, onPos, children }: Props) {
               </Badge>
             )}
           </Group>
-          <Button
-            color="dark"
-            radius="xl"
-            size="md"
-            leftSection={<IconShoppingCart size={18} />}
-            onClick={onPos}
-          >
-            نقطة البيع
-          </Button>
         </Group>
       </AppShell.Header>
       <AppShell.Navbar p="md" style={{ background: 'var(--mantine-color-body)', borderColor: '#ececf1' }}>

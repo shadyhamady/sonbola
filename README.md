@@ -1,8 +1,9 @@
 # سنبلة (Sonbola)
 
-Desktop bakery manager: point of sale with cash-drawer shifts, inventory, recipes and product costing,
-purchases and supplier payables, production with per-production baker pay, payroll, expenses, oven diesel
-log, manual daily sales, dashboard and cash-view P&L reports. Arabic (RTL) UI.
+Bakery manager for Windows: inventory, recipes and product costing, purchases and supplier payables, production with
+per-production baker pay, payroll, expenses, oven diesel log, manual daily sales, dashboard and cash-view P&L reports.
+Sales and cash-drawer shifts happen on an Android POS tablet that syncs with the PC over the bakery Wi-Fi.
+Arabic (RTL) UI.
 
 Stack: Tauri v2 · React 19 + TypeScript · Mantine 9 · SQLite (rusqlite, bundled).
 
@@ -37,7 +38,9 @@ Schema migrations are in `crates/core/migrations/` and run on startup (`PRAGMA u
 - `crates/core/` — schema, migrations and business rules (costing, production, purchases, shifts, reports…),
   unit-tested; no Tauri dependency.
 - `apps/desktop/` — the Tauri desktop app; `src/commands.rs` has one Tauri command per service function.
-- `src/api/` — typed command wrappers and Arabic labels; `src/pages/`, `src/pos/` — screens.
+- `apps/desktop/src/server.rs` — LAN API for the Android devices (port 47123); `tray.rs` — tray icon and window
+  lifecycle; `windows/hooks.nsh` — installer hooks adding the Windows Firewall rule.
+- `src/api/` — typed command wrappers and Arabic labels; `src/pages/` — screens.
 - `src/lib/costing.ts` mirrors the Rust `unit_costs` formula for live previews; keep them in sync.
 
 ## First run, demo data and backups
@@ -49,11 +52,20 @@ Schema migrations are in `crates/core/migrations/` and run on startup (`PRAGMA u
   replaces the current data with a chosen file (also offered on the first-run screen). Before every import the current data is
   saved to `backups/before-import-<time>.sonbola` in the app data folder.
 
+## Devices and the tray
+
+- **الإعدادات → الأجهزة → ربط جهاز** shows a QR code and a one-time 6-digit code (valid 10 minutes) for the POS
+  tablet or the manager phone; the same card lists devices with their last sync and revokes them.
+- Closing the window keeps Sonbola running in the tray, so devices keep syncing; quit from the tray icon. Installed
+  builds start with Windows by default (hidden in the tray); **الإعدادات → التشغيل** turns that off.
+- The installer adds a Windows Firewall rule allowing the app on the local subnet; the uninstaller removes it.
+
 ## Management PIN and production units
 
-- **الإعدادات → رمز دخول الإدارة** protects the management area with a 4–8 digit PIN (the POS stays open). Activating it
-  shows a one-time **recovery code**; since the app is offline, that code is the only way to reset a forgotten PIN
-  («نسيت الرمز؟» on the PIN prompt), and each reset issues a new code. The PIN and code are stored as salted hashes; this is a
-  screen lock, not encryption of the database file. Clearing demo data keeps the PIN.
+- **الإعدادات → رمز دخول الإدارة** locks the app with a 4–8 digit PIN, asked at start and whenever the window is opened
+  from the tray; the manager phone app uses the same PIN. Activating it shows a one-time **recovery code**; since the app
+  is offline, that code is the only way to reset a forgotten PIN («نسيت الرمز؟» on the PIN prompt), and each reset issues
+  a new code. The PIN and code are stored as salted hashes; this is a screen lock, not encryption of the database file.
+  Clearing demo data keeps the PIN.
 - **الإنتاج** can be entered in pieces, batches or kg. For kg the weight is converted to pieces through the product recipe
   (full dough weight, or the weight of one chosen ingredient such as flour); the history shows both.

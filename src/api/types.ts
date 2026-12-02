@@ -466,6 +466,8 @@ export interface Shift {
   expectedCashMilli: number | null;
   note: string | null;
   uuid: string;
+  /** The POS device that opened it; null for shifts opened on the PC. */
+  deviceName: string | null;
 }
 
 export interface ShiftSummary {
@@ -477,11 +479,6 @@ export interface ShiftSummary {
 }
 
 // ---------- sales ----------
-export interface CartLine {
-  productId: number;
-  qty: number;
-}
-
 export interface SaleItem {
   id: number;
   productId: number;
@@ -640,15 +637,25 @@ export interface RenameCategory {
   name: string;
 }
 
-export interface OpenShiftInput {
-  openingCashMilli: number;
+// ---------- paired devices (crates/core/src/protocol.rs) ----------
+export interface Device {
+  id: number;
+  name: string;
+  role: 'pos' | 'manager';
+  appVersion: string | null;
+  pairedAt: number;
+  lastSeenAt: number | null;
+  revokedAt: number | null;
+  appliedOps: number;
+  rejectedOps: number;
 }
 
-export interface CloseShiftInput {
-  countedCashMilli: number;
-  note: string | null;
-}
-
-export interface SaleInput {
-  items: CartLine[];
+export interface PairingInfo {
+  code: string;
+  expiresAt: number;
+  serverId: string;
+  hosts: string[];
+  port: number;
+  /** Text encoded in the QR code. */
+  qr: string;
 }

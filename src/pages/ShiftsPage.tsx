@@ -5,7 +5,7 @@ import { listShifts } from '../api';
 import { RangePicker, useRange } from '../components/RangePicker';
 import { formatDateTime } from '../lib/dates';
 import { useMoney } from '../lib/useSettings';
-import { CashDifference } from '../pos/CloseShiftModal';
+import { CashDifference } from '../components/CashDifference';
 
 export function ShiftsPage() {
   const { fmt } = useMoney();
@@ -21,6 +21,7 @@ export function ShiftsPage() {
           <Table.Thead>
             <Table.Tr>
               <Table.Th>الفتح</Table.Th>
+              <Table.Th>الجهاز</Table.Th>
               <Table.Th>الإغلاق</Table.Th>
               <Table.Th>النقد الافتتاحي</Table.Th>
               <Table.Th>المبيعات</Table.Th>
@@ -34,7 +35,7 @@ export function ShiftsPage() {
           <Table.Tbody>
             {shifts.length === 0 && (
               <Table.Tr>
-                <Table.Td colSpan={9}>
+                <Table.Td colSpan={10}>
                   <Text c="dimmed" ta="center">
                     لا توجد ورديات في هذه الفترة
                   </Text>
@@ -47,6 +48,7 @@ export function ShiftsPage() {
               return (
                 <Table.Tr key={shift.id}>
                   <Table.Td>{formatDateTime(shift.openedAt)}</Table.Td>
+                  <Table.Td>{shift.deviceName ?? 'الحاسوب'}</Table.Td>
                   <Table.Td>
                     {closed ? (
                       formatDateTime(shift.closedAt!)

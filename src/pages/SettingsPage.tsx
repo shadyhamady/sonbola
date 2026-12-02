@@ -23,6 +23,8 @@ import { ExportBackupButton, ImportBackupButton } from '../components/BackupActi
 import { RecoveryCodeBox, RemovePinModal, SetPinModal } from '../components/PinDialogs';
 import { useMutate } from '../lib/useMutate';
 import { useSettings } from '../lib/useSettings';
+import { DevicesCard } from './settings/DevicesCard';
+import { StartupCard } from './settings/StartupCard';
 
 export function SettingsPage() {
   const { data: settings } = useSettings();
@@ -32,6 +34,8 @@ export function SettingsPage() {
       {settings ? <SettingsForm settings={settings} /> : <Loader />}
       {settings && <PinCard enabled={settings.pinEnabled} />}
       {settings && <DataCard isDemo={settings.isDemo} />}
+      <DevicesCard />
+      <StartupCard />
     </Stack>
   );
 }
@@ -209,8 +213,8 @@ function PinCard({ enabled }: { enabled: boolean }) {
         <Text fw={700}>رمز دخول الإدارة</Text>
         <Text size="sm" c="dimmed">
           {enabled
-            ? 'شاشة الإدارة محمية برمز. يُطلب الرمز في كل مرة تنتقل فيها من نقطة البيع إلى الإدارة.'
-            : 'احمِ شاشة الإدارة (التقارير والأسعار والتكاليف) برمز من 4 إلى 8 أرقام. نقطة البيع تبقى مفتوحة للكاشير.'}
+            ? 'سنبلة محمية برمز. يُطلب الرمز عند فتحها وفي كل مرة تفتح فيها النافذة من شريط المهام، وهو نفسه رمز الدخول إلى تطبيق المدير على الهاتف.'
+            : 'احمِ سنبلة (التقارير والأسعار والتكاليف) برمز من 4 إلى 8 أرقام. يُطلب الرمز عند فتح النافذة وفي تطبيق المدير، أما نقطة البيع فتبقى مفتوحة للكاشير.'}
         </Text>
         <Text size="xs" c="dimmed">
           عند التفعيل تحصل على رمز استرداد يُعرض مرة واحدة، احتفظ به خارج الجهاز: هو الطريقة الوحيدة لإعادة تعيين الرمز إذا

@@ -598,6 +598,8 @@ pub struct Shift {
     pub note: Option<String>,
     /// Set for every shift (migration 0003); the tablet refers to shifts by it.
     pub uuid: String,
+    /// The POS device that opened it; `None` for shifts opened on the PC.
+    pub device_name: Option<String>,
 }
 
 // ---------- paired devices ----------

@@ -1,19 +1,38 @@
 pub mod commands;
 pub mod server;
+mod tray;
 
 use std::sync::{Arc, Mutex};
 
 use sonbola_core::db;
 use sonbola_core::services::devices;
 use tauri::{Emitter, Manager};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 pub struct AppState(pub Arc<Mutex<rusqlite::Connection>>);
+
+/// Start with the OS by default, once: after that the user's choice in Settings wins. Debug builds never
+/// register, so a development binary does not end up in the login items.
+fn apply_default_autostart(app: &tauri::App, conn: &rusqlite::Connection) -> Result<(), Box<dyn std::error::Error>> {
+    if cfg!(debug_assertions) {
+        return Ok(());
+    }
+    let done = conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('autostart_defaulted', '1')", [])?;
+    if done == 1 {
+        app.autolaunch().enable()?;
+    }
+    Ok(())
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Must be first: a second launch focuses the running app instead of starting another server.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)))
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![tray::HIDDEN_ARG])))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .on_window_event(tray::on_window_event)
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -40,7 +59,15 @@ pub fn run() {
                 .ok();
             // Managed only to keep the advertisement alive for the app's lifetime.
             app.manage(mdns);
+            if let Err(e) = apply_default_autostart(app, &db.lock().unwrap()) {
+                eprintln!("autostart setup failed: {e}");
+            }
             app.manage(AppState(db));
+            tray::build(app)?;
+            // The window starts hidden (tauri.conf.json); a login start stays in the tray.
+            if !std::env::args().any(|a| a == tray::HIDDEN_ARG) {
+                tray::show_main(app.handle());
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -95,12 +122,8 @@ pub fn run() {
             commands::list_diesel_logs,
             commands::delete_diesel_log,
             commands::get_open_shift,
-            commands::open_shift,
             commands::shift_summary,
-            commands::close_shift,
             commands::list_shifts,
-            commands::create_sale,
-            commands::void_sale,
             commands::list_sales,
             commands::create_daily_sale,
             commands::update_daily_sale,

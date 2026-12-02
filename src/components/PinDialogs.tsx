@@ -37,16 +37,8 @@ export function RecoveryCodeBox({ code, onDone }: { code: string; onDone: () => 
   );
 }
 
-/** Asks for the PIN before entering the management area; offers recovery-code reset. */
-export function UnlockModal({
-  opened,
-  onClose,
-  onUnlocked,
-}: {
-  opened: boolean;
-  onClose: () => void;
-  onUnlocked: () => void;
-}) {
+/** The lock screen's PIN prompt; it cannot be dismissed, only unlocked (or reset with the recovery code). */
+export function UnlockModal({ opened, onUnlocked }: { opened: boolean; onUnlocked: () => void }) {
   const qc = useQueryClient();
   const [view, setView] = useState<'pin' | 'forgot'>('pin');
   const [pin, setPinValue] = useState('');
@@ -63,7 +55,6 @@ export function UnlockModal({
     setNewPin('');
     setIssued(null);
     setError(null);
-    onClose();
   };
 
   const unlock = async () => {
@@ -100,10 +91,10 @@ export function UnlockModal({
   return (
     <Modal
       opened={opened}
-      onClose={issued ? () => {} : close}
-      withCloseButton={!issued}
-      closeOnClickOutside={!issued}
-      closeOnEscape={!issued}
+      onClose={() => {}}
+      withCloseButton={false}
+      closeOnClickOutside={false}
+      closeOnEscape={false}
       title={issued ? 'رمز الاسترداد الجديد' : view === 'pin' ? 'رمز دخول الإدارة' : 'نسيت رمز الدخول'}
       centered
       size="sm"

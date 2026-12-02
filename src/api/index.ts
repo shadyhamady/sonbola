@@ -2,19 +2,19 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
   Category,
-  CloseShiftInput,
   DailySale,
   DailySaleInput,
   DieselLog,
   DieselLogInput,
   Expense,
+  Device,
   Ingredient,
   MonthRow,
   NewCategory,
   NewExpense,
   NewIngredient,
   NewPurchase,
-  OpenShiftInput,
+  PairingInfo,
   PayrollFilter,
   PayrollInput,
   PayrollPayment,
@@ -31,7 +31,6 @@ import type {
   RecordProductionInput,
   RenameCategory,
   Sale,
-  SaleInput,
   SetStaffRateInput,
   Settings,
   SettingsInput,
@@ -110,12 +109,8 @@ export const createDieselLog = (input: DieselLogInput) => invoke<number>('create
 export const listDieselLogs = (range: Range) => invoke<DieselLog[]>('list_diesel_logs', { range });
 export const deleteDieselLog = (id: number) => invoke<void>('delete_diesel_log', { id });
 export const getOpenShift = () => invoke<Shift | null>('get_open_shift');
-export const openShift = (input: OpenShiftInput) => invoke<Shift>('open_shift', { input });
 export const shiftSummary = (id: number) => invoke<ShiftSummary>('shift_summary', { id });
-export const closeShift = (input: CloseShiftInput) => invoke<ShiftSummary>('close_shift', { input });
 export const listShifts = (range: Range) => invoke<ShiftSummary[]>('list_shifts', { range });
-export const createSale = (input: SaleInput) => invoke<Sale>('create_sale', { input });
-export const voidSale = (id: number) => invoke<void>('void_sale', { id });
 export const listSales = (range: Range) => invoke<Sale[]>('list_sales', { range });
 export const createDailySale = (input: DailySaleInput) => invoke<number>('create_daily_sale', { input });
 export const updateDailySale = (input: DailySaleInput) => invoke<void>('update_daily_sale', { input });
@@ -124,3 +119,6 @@ export const listDailySales = (range: Range) => invoke<DailySale[]>('list_daily_
 export const periodReport = (range: Range) => invoke<PeriodReport>('period_report', { range });
 export const monthlySummary = (year: number) => invoke<MonthRow[]>('monthly_summary', { year });
 export const dashboardSnapshot = () => invoke<Snapshot>('dashboard_snapshot');
+export const startPairing = () => invoke<PairingInfo>('start_pairing');
+export const listDevices = () => invoke<Device[]>('list_devices');
+export const revokeDevice = (id: number) => invoke<void>('revoke_device', { id });

@@ -5,8 +5,8 @@ use crate::error::{AppResult, invalid, not_found};
 use crate::models::*;
 use crate::services::{open_shift_id, opt_text};
 
-const SHIFT_COLS: &str =
-    "id, opened_at, opening_cash_milli, closed_at, counted_cash_milli, expected_cash_milli, note, uuid";
+const SHIFT_COLS: &str = "id, opened_at, opening_cash_milli, closed_at, counted_cash_milli, expected_cash_milli, note, uuid,
+     (SELECT name FROM devices WHERE devices.id = shifts.device_id)";
 
 fn shift_row(r: &Row) -> rusqlite::Result<Shift> {
     Ok(Shift {
@@ -18,6 +18,7 @@ fn shift_row(r: &Row) -> rusqlite::Result<Shift> {
         expected_cash_milli: r.get(5)?,
         note: r.get(6)?,
         uuid: r.get(7)?,
+        device_name: r.get(8)?,
     })
 }
 
