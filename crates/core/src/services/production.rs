@@ -156,6 +156,13 @@ pub fn preview_production(conn: &Connection, input: ProductionInput) -> AppResul
 
 pub fn record_production(conn: &mut Connection, input: RecordProductionInput) -> AppResult<i64> {
     let tx = conn.transaction()?;
+    let id = record_production_in(&tx, input)?;
+    tx.commit()?;
+    Ok(id)
+}
+
+/// `record_production` inside the caller's transaction (used by device sync).
+pub fn record_production_in(tx: &Connection, input: RecordProductionInput) -> AppResult<i64> {
     let preview = compute_production(
         &tx,
         &ProductionInput {
@@ -223,7 +230,6 @@ pub fn record_production(conn: &mut Connection, input: RecordProductionInput) ->
         "UPDATE products SET avg_cost_milli = ?1, stock_qty = stock_qty + ?2 WHERE id = ?3",
         params![new_avg, units, input.product_id],
     )?;
-    tx.commit()?;
     Ok(production_id)
 }
 

@@ -1,6 +1,7 @@
 pub mod backup;
 pub mod catalog;
 pub mod demo;
+pub mod devices;
 pub mod diesel;
 pub mod expenses;
 pub mod inventory;
@@ -13,6 +14,7 @@ pub mod settings;
 pub mod shifts;
 pub mod staff;
 pub mod suppliers;
+pub mod sync;
 
 use rusqlite::{Connection, OptionalExtension, params};
 

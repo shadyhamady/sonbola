@@ -465,6 +465,7 @@ export interface Shift {
   countedCashMilli: number | null;
   expectedCashMilli: number | null;
   note: string | null;
+  uuid: string;
 }
 
 export interface ShiftSummary {

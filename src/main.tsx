@@ -5,6 +5,7 @@ import { DatesProvider } from '@mantine/dates';
 import { ModalsProvider } from '@mantine/modals';
 import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { listen } from '@tauri-apps/api/event';
 import dayjs from 'dayjs';
 import 'dayjs/locale/ar';
 
@@ -24,6 +25,9 @@ dayjs.locale('ar');
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
+
+// Sales, shifts and entries arriving from the tablet or the phone (apps/desktop/src/server.rs).
+void listen('data-changed', () => queryClient.invalidateQueries());
 
 // Light-only, pastel palette (lavender / mint / pink / sky / lilac) on an off-white canvas.
 // Shades 0–6 are pastel surfaces; 7–9 are deep tones that keep ≥4.5:1 as text or under white labels.

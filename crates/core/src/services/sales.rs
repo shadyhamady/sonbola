@@ -44,14 +44,15 @@ pub fn create_sale(conn: &mut Connection, input: SaleInput) -> AppResult<Sale> {
 
 /// Applies a sale made on the POS tablet, possibly while offline. The tablet's price is kept (that cash is in
 /// the drawer); the product only has to exist, since it was on sale when sold. Costs are snapshotted now.
-pub fn apply_pos_sale(conn: &mut Connection, device_id: i64, input: DeviceSaleInput) -> AppResult<Sale> {
+/// Runs inside the caller's transaction (device sync records the operation in the same one).
+pub fn apply_pos_sale(tx: &Connection, device_id: i64, input: DeviceSaleInput) -> AppResult<Sale> {
     if input.items.is_empty() {
         return invalid("السلة فارغة");
     }
     if input.items.iter().any(|l| l.qty <= 0 || l.unit_price_milli < 0) {
         return invalid("قيمة غير صالحة");
     }
-    let tx = conn.transaction()?;
+    let tx = tx;
     let shift: Option<(i64, Option<i64>)> = tx
         .query_row("SELECT id, closed_at FROM shifts WHERE uuid = ?1", [&input.shift_uuid], |r| {
             Ok((r.get(0)?, r.get(1)?))
@@ -69,13 +70,11 @@ pub fn apply_pos_sale(conn: &mut Connection, device_id: i64, input: DeviceSaleIn
         let Some(name) = name else {
             return invalid("منتج غير موجود");
         };
-        let (cost, overhead) = catalog::sale_costs(&tx, l.product_id)?;
+        let (cost, overhead) = catalog::sale_costs(tx, l.product_id)?;
         lines.push(Line { product_id: l.product_id, name, qty: l.qty, price: l.unit_price_milli, cost, overhead });
     }
-    let sale_id = insert_sale(&tx, shift_id, &lines, input.sold_at, Some(&input.uuid), Some(device_id))?;
-    let sale = load_sale(&tx, sale_id)?;
-    tx.commit()?;
-    Ok(sale)
+    let sale_id = insert_sale(tx, shift_id, &lines, input.sold_at, Some(&input.uuid), Some(device_id))?;
+    load_sale(tx, sale_id)
 }
 
 struct Line {
@@ -163,17 +162,15 @@ pub fn void_sale(conn: &mut Connection, id: i64) -> AppResult<()> {
     Ok(())
 }
 
-/// Voids a tablet sale by its uuid, at the tablet's time. Same rules as `void_sale`.
-pub fn void_sale_by_uuid(conn: &mut Connection, input: DeviceVoidSaleInput) -> AppResult<()> {
-    let tx = conn.transaction()?;
+/// Voids a tablet sale by its uuid, at the tablet's time. Same rules as `void_sale`. Runs inside the caller's
+/// transaction.
+pub fn void_sale_by_uuid(tx: &Connection, input: DeviceVoidSaleInput) -> AppResult<()> {
     let id: Option<i64> =
         tx.query_row("SELECT id FROM sales WHERE uuid = ?1", [&input.uuid], |r| r.get(0)).optional()?;
     let Some(id) = id else {
         return invalid("الفاتورة غير موجودة");
     };
-    void_in(&tx, id, input.voided_at)?;
-    tx.commit()?;
-    Ok(())
+    void_in(tx, id, input.voided_at)
 }
 
 fn void_in(tx: &Connection, id: i64, at: i64) -> AppResult<()> {

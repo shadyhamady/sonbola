@@ -8,3 +8,6 @@ rusqlite = { workspace = true }
 serde = { workspace = true }
 thiserror = "2"
 sha2 = "0.10"
+
+[dev-dependencies]
+serde_json = { workspace = true }

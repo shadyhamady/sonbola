@@ -596,6 +596,25 @@ pub struct Shift {
     pub counted_cash_milli: Option<i64>,
     pub expected_cash_milli: Option<i64>,
     pub note: Option<String>,
+    /// Set for every shift (migration 0003); the tablet refers to shifts by it.
+    pub uuid: String,
+}
+
+// ---------- paired devices ----------
+
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Device {
+    pub id: i64,
+    pub name: String,
+    /// `pos` or `manager`.
+    pub role: String,
+    pub app_version: Option<String>,
+    pub paired_at: i64,
+    pub last_seen_at: Option<i64>,
+    pub revoked_at: Option<i64>,
+    pub applied_ops: i64,
+    pub rejected_ops: i64,
 }
 
 #[derive(Serialize, Debug, Clone)]

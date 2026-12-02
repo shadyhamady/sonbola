@@ -6,7 +6,7 @@ use crate::models::*;
 use crate::services::{open_shift_id, opt_text};
 
 const SHIFT_COLS: &str =
-    "id, opened_at, opening_cash_milli, closed_at, counted_cash_milli, expected_cash_milli, note";
+    "id, opened_at, opening_cash_milli, closed_at, counted_cash_milli, expected_cash_milli, note, uuid";
 
 fn shift_row(r: &Row) -> rusqlite::Result<Shift> {
     Ok(Shift {
@@ -17,6 +17,7 @@ fn shift_row(r: &Row) -> rusqlite::Result<Shift> {
         counted_cash_milli: r.get(4)?,
         expected_cash_milli: r.get(5)?,
         note: r.get(6)?,
+        uuid: r.get(7)?,
     })
 }
 
@@ -100,8 +101,8 @@ pub fn close_shift(conn: &mut Connection, input: CloseShiftInput) -> AppResult<S
 
 /// Closes a shift sent by the POS tablet. The expected cash is always recomputed here from the PC's data,
 /// which includes drawer payments recorded on the PC or the phone that the tablet may not have seen.
-pub fn close_shift_by_uuid(conn: &mut Connection, input: DeviceCloseShiftInput) -> AppResult<ShiftSummary> {
-    let tx = conn.transaction()?;
+/// Runs inside the caller's transaction.
+pub fn close_shift_by_uuid(tx: &Connection, input: DeviceCloseShiftInput) -> AppResult<ShiftSummary> {
     let shift: Option<(i64, Option<i64>)> = tx
         .query_row("SELECT id, closed_at FROM shifts WHERE uuid = ?1", [&input.uuid], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?;
@@ -110,9 +111,7 @@ pub fn close_shift_by_uuid(conn: &mut Connection, input: DeviceCloseShiftInput) 
         Some((_, Some(_))) => return invalid("الوردية مغلقة مسبقاً"),
         Some((id, None)) => id,
     };
-    let closed = close_in(&tx, id, input.closed_at, input.counted_cash_milli, input.note)?;
-    tx.commit()?;
-    Ok(closed)
+    close_in(tx, id, input.closed_at, input.counted_cash_milli, input.note)
 }
 
 fn close_in(tx: &Connection, id: i64, at: i64, counted_cash_milli: i64, note: Option<String>) -> AppResult<ShiftSummary> {

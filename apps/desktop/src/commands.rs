@@ -7,7 +7,8 @@ use tauri::{AppHandle, Manager, State};
 use crate::AppState;
 use sonbola_core::error::AppResult;
 use sonbola_core::models::*;
-use sonbola_core::services::{backup, catalog, demo, pin, diesel, expenses, inventory, production, purchases, reports, sales, settings, shifts, staff, suppliers};
+use sonbola_core::protocol::{PORT, PairingInfo, PairingQr};
+use sonbola_core::services::{backup, catalog, demo, devices, pin, diesel, expenses, inventory, production, purchases, reports, sales, settings, shifts, staff, suppliers};
 
 #[tauri::command]
 pub fn get_settings(state: State<AppState>) -> AppResult<Settings> {
@@ -377,4 +378,26 @@ pub fn remove_pin(state: State<AppState>, pin: String) -> AppResult<()> {
 #[tauri::command]
 pub fn reset_pin(state: State<AppState>, input: ResetPinInput) -> AppResult<String> {
     pin::reset_pin(&mut state.0.lock().unwrap(), input)
+}
+
+/// Starts pairing a device: a new one-time code plus everything the QR code needs.
+#[tauri::command]
+pub fn start_pairing(state: State<AppState>) -> AppResult<PairingInfo> {
+    let conn = state.0.lock().unwrap();
+    let (code, expires_at) = devices::start_pairing(&conn)?;
+    let server_id = devices::server_id(&conn)?;
+    let hosts = crate::server::lan_hosts();
+    let qr = PairingQr { v: 1, server_id: server_id.clone(), hosts: hosts.clone(), port: PORT, code: code.clone() };
+    let qr = serde_json::to_string(&qr).map_err(|e| sonbola_core::error::AppError::Validation(e.to_string()))?;
+    Ok(PairingInfo { code, expires_at, server_id, hosts, port: PORT, qr })
+}
+
+#[tauri::command]
+pub fn list_devices(state: State<AppState>) -> AppResult<Vec<Device>> {
+    devices::list_devices(&state.0.lock().unwrap())
+}
+
+#[tauri::command]
+pub fn revoke_device(state: State<AppState>, id: i64) -> AppResult<()> {
+    devices::revoke_device(&state.0.lock().unwrap(), id)
 }

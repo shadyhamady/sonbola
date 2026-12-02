@@ -24,6 +24,13 @@ fn latest(conn: &Connection) -> AppResult<Option<(i64, String, Option<f64>)>> {
 
 pub fn create_diesel_log(conn: &mut Connection, input: DieselLogInput) -> AppResult<i64> {
     let tx = conn.transaction()?;
+    let id = create_diesel_log_in(&tx, input)?;
+    tx.commit()?;
+    Ok(id)
+}
+
+/// `create_diesel_log` inside the caller's transaction (used by device sync).
+pub fn create_diesel_log_in(tx: &Connection, input: DieselLogInput) -> AppResult<i64> {
     let diesel = diesel_id(&tx)?;
     let valid_date: bool =
         tx.query_row("SELECT date(?1) IS NOT NULL AND date(?1) = ?1", [&input.log_date], |r| r.get(0))?;
@@ -80,9 +87,7 @@ pub fn create_diesel_log(conn: &mut Connection, input: DieselLogInput) -> AppRes
             now_ms()
         ],
     )?;
-    let id = tx.last_insert_rowid();
-    tx.commit()?;
-    Ok(id)
+    Ok(tx.last_insert_rowid())
 }
 
 pub fn list_diesel_logs(conn: &Connection, range: Range) -> AppResult<Vec<DieselLog>> {
