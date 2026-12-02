@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getVersion } from '@tauri-apps/api/app';
 import { formatDateTime } from '../lib/dates';
 import { useMutate } from '../lib/useMutate';
-import { discardOp, listOutbox, syncNow, unpair, useSyncStatus } from './api';
+import { discardOp, listOutbox, syncNow, unpair, useSyncStatus } from '../device/api';
 
 const KIND_LABEL: Record<string, string> = {
   open_shift: 'فتح وردية',

@@ -35,6 +35,11 @@ fn digest(salt: &str, secret: &str) -> String {
     h.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Checks a PIN against a stored salt and hash; the manager phone uses this offline with the hash it synced.
+pub fn matches(salt: &str, hash: &str, pin: &str) -> bool {
+    digest(salt, pin) == hash
+}
+
 fn random_hex(conn: &Connection) -> AppResult<String> {
     Ok(conn.query_row("SELECT hex(randomblob(16))", [], |r| r.get(0))?)
 }

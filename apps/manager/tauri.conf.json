@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Sonbola Manager",
+  "version": "0.3.0",
+  "identifier": "com.sonbola.manager",
+  "build": {
+    "beforeDevCommand": { "script": "pnpm dev", "cwd": "../.." },
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": { "script": "pnpm build", "cwd": "../.." },
+    "frontendDist": "../../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "سنبلة — المدير",
+        "url": "manager.html",
+        "width": 420,
+        "height": 860
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "android": {
+      "minSdkVersion": 28
+    }
+  }
+}

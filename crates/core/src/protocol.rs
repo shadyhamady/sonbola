@@ -178,6 +178,15 @@ pub struct ManagerSnapshot {
     /// Manual daily sales of the last 30 days, newest first.
     pub daily_sales: Vec<DailySale>,
     pub pin: Option<PinHash>,
+    /// Weight-measured recipe lines per product, for the kg production entry (`basisIngredientId` choices).
+    pub recipes: Vec<ProductRecipe>,
+}
+
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductRecipe {
+    pub product_id: i64,
+    pub lines: Vec<RecipeLine>,
 }
 
 /// Error body of every non-2xx response.

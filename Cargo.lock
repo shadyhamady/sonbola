@@ -3605,6 +3605,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sonbola-manager"
+version = "0.3.0"
+dependencies = [
+ "serde_json",
+ "sonbola-client",
+ "sonbola-core",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-barcode-scanner",
+]
+
+[[package]]
 name = "sonbola-pos"
 version = "0.3.0"
 dependencies = [

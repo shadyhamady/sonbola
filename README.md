@@ -12,12 +12,14 @@ Stack: Tauri v2 · React 19 + TypeScript · Mantine 9 · SQLite (rusqlite, bundl
 Prerequisites: Node 22, pnpm, Rust (stable), Xcode command-line tools on macOS. The Android apps also need JDK 17,
 the Android SDK + NDK (`ANDROID_HOME`, `NDK_HOME`) and the Rust Android targets.
 
-The repo has several Tauri apps; `pnpm desktop …` and `pnpm pos …` pick one (they set `TAURI_APP_PATH`).
+The repo has several Tauri apps; `pnpm desktop …`, `pnpm pos …` and `pnpm manager …` pick one (they set
+`TAURI_APP_PATH`).
 
 ```sh
 pnpm install
 pnpm desktop dev      # Windows/macOS management app (also serves the devices on port 47123)
 pnpm pos android dev  # POS tablet app on an emulator or USB device (pair manually with 10.0.2.2 on the emulator)
+pnpm manager android dev  # manager phone app, same pairing
 pnpm test             # frontend unit tests (vitest)
 cargo test           # backend, sync and POS view tests (Cargo workspace at the repo root)
 ```
@@ -27,7 +29,12 @@ cargo test           # backend, sync and POS view tests (Cargo workspace at the 
 ```sh
 pnpm desktop build                       # macOS: target/release/bundle/{macos,dmg}
 pnpm pos android build --apk             # POS APK; signed when apps/pos/gen/android/keystore.properties exists
+pnpm manager android build --apk         # manager APK; same, under apps/manager/gen/android
 ```
+
+Building the second Android app after the first can leave it without the generated `TauriActivity.kt` (the `tauri`
+crate's build script output is cached per target, not per app); `cargo clean -p tauri --target aarch64-linux-android`
+before switching apps fixes it.
 
 Windows and Linux installers are built by `.github/workflows/release.yml` when a `v*` tag is pushed
 (e.g. `git tag v0.1.0 && git push --tags`); the workflow creates a draft GitHub release.

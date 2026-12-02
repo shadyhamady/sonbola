@@ -136,6 +136,11 @@ pub fn manager_snapshot(conn: &Connection) -> AppResult<ManagerSnapshot> {
         (Some(salt), Some(hash)) => Some(PinHash { salt, hash }),
         _ => None,
     };
+    let products = catalog::list_products(conn, false)?;
+    let recipes = products
+        .iter()
+        .map(|p| Ok(ProductRecipe { product_id: p.id, lines: catalog::get_recipe(conn, p.id)? }))
+        .collect::<AppResult<_>>()?;
     Ok(ManagerSnapshot {
         db_epoch: devices::db_epoch(conn)?,
         server_time: now_ms(),
@@ -144,7 +149,8 @@ pub fn manager_snapshot(conn: &Connection) -> AppResult<ManagerSnapshot> {
         open_shift: open_shift_summary(conn)?,
         pos_last_seen_at: devices::pos_last_seen_at(conn)?,
         dashboard: reports::dashboard_snapshot(conn)?,
-        products: catalog::list_products(conn, false)?,
+        recipes,
+        products,
         production_staff: staff::list_staff(conn, false)?.into_iter().filter(|s| s.pay_type == "production").collect(),
         expense_categories: expenses::list_expense_categories(conn)?,
         ingredients: catalog::list_ingredients(conn, false)?,

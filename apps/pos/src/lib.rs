@@ -35,7 +35,7 @@ fn now_ms() -> i64 {
 // ---------- connection ----------
 
 #[tauri::command]
-fn pos_status(pos: State<Pos>) -> Status {
+fn device_status(pos: State<Pos>) -> Status {
     pos.0.status()
 }
 
@@ -225,7 +225,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            pos_status,
+            device_status,
             sync_now,
             pair_qr,
             pair_manual,

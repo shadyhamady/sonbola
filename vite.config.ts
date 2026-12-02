@@ -7,8 +7,8 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [react()],
-  // One page per app: index.html (Windows management), pos.html (Android POS tablet).
-  build: { rollupOptions: { input: { main: "index.html", pos: "pos.html" } } },
+  // One page per app: index.html (Windows management), pos.html (POS tablet), manager.html (manager phone).
+  build: { rollupOptions: { input: { main: "index.html", pos: "pos.html", manager: "manager.html" } } },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

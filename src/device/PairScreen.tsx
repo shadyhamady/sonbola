@@ -8,10 +8,17 @@ import { pairManual, pairQr } from './api';
 
 const DEFAULT_PORT = 47123;
 
-/** First run (or after the PC revoked this tablet): link it with the PC by its QR code or by typing the code. */
-export function PairScreen({ pendingCount, revoked }: { pendingCount: number; revoked: boolean }) {
+interface Props {
+  title: string;
+  defaultDeviceName: string;
+  pendingCount: number;
+  revoked: boolean;
+}
+
+/** First run (or after the PC revoked this device): link it with the PC by its QR code or by typing the code. */
+export function PairScreen({ title, defaultDeviceName, pendingCount, revoked }: Props) {
   const qc = useQueryClient();
-  const [deviceName, setDeviceName] = useState('تابلت الكاشير');
+  const [deviceName, setDeviceName] = useState(defaultDeviceName);
   const [host, setHost] = useState('');
   const [port, setPort] = useState<string | number>(DEFAULT_PORT);
   const [code, setCode] = useState('');
@@ -38,10 +45,10 @@ export function PairScreen({ pendingCount, revoked }: { pendingCount: number; re
 
   return (
     <Center h="100vh" p="md">
-      <Card withBorder radius="lg" p="xl" w={460}>
+      <Card withBorder radius="lg" p="xl" w={460} maw="100%">
         <Stack>
           <Title order={1} size="h2">
-            ربط نقطة البيع بالحاسوب
+            {title}
           </Title>
           {revoked && (
             <Alert color="orange" variant="light">
