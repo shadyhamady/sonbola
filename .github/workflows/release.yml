@@ -121,6 +121,9 @@ jobs:
 
       - name: setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The default list includes the long-removed 'tools' package, which sdkmanager now rejects.
+          packages: platform-tools
 
       - name: install NDK
         run: |
