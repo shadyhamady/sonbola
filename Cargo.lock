@@ -3556,7 +3556,7 @@ dependencies = [
 
 [[package]]
 name = "sonbola"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "http-body-util",
@@ -3578,7 +3578,7 @@ dependencies = [
 
 [[package]]
 name = "sonbola-client"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "mdns-sd",
@@ -3595,7 +3595,7 @@ dependencies = [
 
 [[package]]
 name = "sonbola-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -3606,7 +3606,7 @@ dependencies = [
 
 [[package]]
 name = "sonbola-manager"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "serde_json",
  "sonbola-client",
@@ -3618,7 +3618,7 @@ dependencies = [
 
 [[package]]
 name = "sonbola-pos"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",

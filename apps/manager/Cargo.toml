@@ -1,6 +1,6 @@
 [package]
 name = "sonbola-manager"
-version = "0.3.0"
+version = "0.4.0"
 description = "Sonbola Manager (Android phone companion)"
 edition = "2024"
 
