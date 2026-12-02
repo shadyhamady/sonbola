@@ -176,7 +176,7 @@ mod tests {
         serde_json::from_value(v).unwrap()
     }
 
-    fn sale_op(uuid: &str, shift: &str, product_id: i64, qty: i64) -> Op {
+    fn sale_op(uuid: &str, shift: &str, product_id: i64, qty: f64) -> Op {
         op(
             uuid,
             serde_json::json!({ "kind": "sale", "data": {
@@ -193,30 +193,30 @@ mod tests {
     fn ops_apply_once_reject_by_rule_and_continue() {
         let mut c = conn();
         let f = fixture(&mut c);
-        produce(&mut c, f.product_id, 30, vec![f.ahmad, f.salem], "2025-03-02 08:00");
+        produce(&mut c, f.product_id, 30.0, vec![f.ahmad, f.salem], "2025-03-02 08:00");
         let pos = device(&mut c, "pos");
         let manager = device(&mut c, "manager");
 
         let batch = vec![
             op("o1", serde_json::json!({ "kind": "open_shift", "data": { "uuid": "s1", "openedAt": 500, "openingCashMilli": 1000 } })),
-            sale_op("a", "s1", f.product_id, 3),
-            sale_op("bad", "nope", f.product_id, 1),
-            sale_op("b", "s1", f.product_id, 2),
+            sale_op("a", "s1", f.product_id, 3.0),
+            sale_op("bad", "nope", f.product_id, 1.0),
+            sale_op("b", "s1", f.product_id, 2.0),
             op("v", serde_json::json!({ "kind": "void_sale", "data": { "uuid": "a", "voidedAt": 2_000 } })),
         ];
         let first = apply_ops(&mut c, &pos, batch.clone()).unwrap();
         assert_eq!(statuses(&first), ["applied", "applied", "rejected", "applied", "applied"]);
         assert_eq!(first[2].error.as_deref(), Some("الوردية غير موجودة"));
-        assert_eq!(product(&c, "خبز عربي").stock_qty, 28);
+        assert_eq!(product(&c, "خبز عربي").stock_qty, 28.0);
 
         // The response was lost; the tablet resends everything: same results, nothing applied twice.
         let again = apply_ops(&mut c, &pos, batch).unwrap();
         assert_eq!(again, first);
         assert_eq!(sales::list_sales(&c, Range::all()).unwrap().len(), 2);
-        assert_eq!(product(&c, "خبز عربي").stock_qty, 28);
+        assert_eq!(product(&c, "خبز عربي").stock_qty, 28.0);
 
         // Roles: the phone cannot sell, the tablet cannot record expenses.
-        let r = apply_ops(&mut c, &manager, vec![sale_op("m1", "s1", f.product_id, 1)]).unwrap();
+        let r = apply_ops(&mut c, &manager, vec![sale_op("m1", "s1", f.product_id, 1.0)]).unwrap();
         assert_eq!(r[0].error.as_deref(), Some("هذه العملية غير مسموحة لهذا الجهاز"));
         let elec = id_of(&c, "expense_categories", "كهرباء");
         let expense = |uuid: &str| {

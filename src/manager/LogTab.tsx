@@ -3,6 +3,7 @@ import { Badge, Button, Card, Group, Modal, Stack, Text, TextInput, Title } from
 import { modals } from '@mantine/modals';
 import { useQuery } from '@tanstack/react-query';
 import { getVersion } from '@tauri-apps/api/app';
+import { formatUnitQty } from '../api/labels';
 import type { DailySale } from '../api/types';
 import { MoneyInput } from '../components/MoneyInput';
 import { discardOp, listOutbox, type OutboxItem, syncNow, unpair, useSyncStatus } from '../device/api';
@@ -29,6 +30,7 @@ export function LogTab({ onFix }: Props) {
   const { fmt } = useMoney();
   const { data: status } = useSyncStatus();
   const { data: view } = useManagerView();
+  const unitOf = (productId: unknown) => view?.data?.products.find((p) => p.id === Number(productId))?.unit ?? 'pcs';
   const { data: outbox = [] } = useQuery({ queryKey: ['outbox'], queryFn: listOutbox, refetchInterval: 3000 });
   const { data: version } = useQuery({ queryKey: ['app_version'], queryFn: getVersion });
   const discard = useMutate(discardOp, 'حُذف الإدخال');
@@ -43,7 +45,8 @@ export function LogTab({ onFix }: Props) {
     if (op.kind === 'daily_sale') return `${d.saleDate} • ${fmt(Number(d.cashMilli))}`;
     if (op.kind === 'expense') return fmt(Number(d.amountMilli));
     if (op.kind === 'diesel_log') return `${d.logDate}`;
-    return d.unit && d.unit !== 'pieces' ? `${d.quantity} ${d.unit === 'kg' ? 'كغ' : 'دفعة'}` : `${d.units} قطعة`;
+    if (d.unit && d.unit !== 'units') return `${d.quantity} ${d.unit === 'kg' ? 'كغ عجين' : 'دفعة'}`;
+    return formatUnitQty(Number(d.units), unitOf(d.productId));
   };
 
   return (

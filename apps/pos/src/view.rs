@@ -12,7 +12,8 @@ use sonbola_client::OutboxItem;
 pub struct SaleLine {
     pub product_id: i64,
     pub name: String,
-    pub qty: i64,
+    /// In the product's unit; fractional for weight/volume units.
+    pub qty: f64,
     pub unit_price_milli: i64,
 }
 
@@ -57,6 +58,15 @@ fn i(v: &Value) -> i64 {
     v.as_i64().unwrap_or(0)
 }
 
+fn f(v: &Value) -> f64 {
+    v.as_f64().unwrap_or(0.0)
+}
+
+/// Line total rounded to whole milli, as the PC computes it.
+pub fn line_total(l: &SaleLine) -> i64 {
+    (l.qty * l.unit_price_milli as f64).round() as i64
+}
+
 fn server_sale(v: &Value) -> LocalSale {
     let lines = v["items"]
         .as_array()
@@ -66,7 +76,7 @@ fn server_sale(v: &Value) -> LocalSale {
                 .map(|it| SaleLine {
                     product_id: i(&it["productId"]),
                     name: it["productName"].as_str().unwrap_or_default().to_string(),
-                    qty: i(&it["qty"]),
+                    qty: f(&it["qty"]),
                     unit_price_milli: i(&it["unitPriceMilli"]),
                 })
                 .collect()
@@ -101,9 +111,9 @@ pub fn build(snapshot: Option<&Value>, ops: &[OutboxItem]) -> Local {
         pending: false,
     });
     let mut sales: Vec<LocalSale> = snap["shiftSales"].as_array().map(|s| s.iter().map(server_sale).collect()).unwrap_or_default();
-    let mut stock: HashMap<i64, i64> = HashMap::new();
+    let mut stock: HashMap<i64, f64> = HashMap::new();
     // Sales the snapshot does not include, by uuid, for stock: voiding one of them only cancels its own deduction.
-    let mut unreflected: HashMap<String, Vec<(i64, i64)>> = HashMap::new();
+    let mut unreflected: HashMap<String, Vec<(i64, f64)>> = HashMap::new();
 
     for op in ops {
         let d = &op.data;
@@ -132,7 +142,7 @@ pub fn build(snapshot: Option<&Value>, ops: &[OutboxItem]) -> Local {
                                 SaleLine {
                                     product_id,
                                     name: names.get(&product_id).cloned().unwrap_or_else(|| "منتج".into()),
-                                    qty: i(&it["qty"]),
+                                    qty: f(&it["qty"]),
                                     unit_price_milli: i(&it["unitPriceMilli"]),
                                 }
                             })
@@ -148,7 +158,7 @@ pub fn build(snapshot: Option<&Value>, ops: &[OutboxItem]) -> Local {
                     sales.push(LocalSale {
                         uuid: Some(uuid),
                         created_at: i(&d["soldAt"]),
-                        total_milli: lines.iter().map(|l| l.qty * l.unit_price_milli).sum(),
+                        total_milli: lines.iter().map(line_total).sum(),
                         lines,
                         voided: false,
                         pending: true,
@@ -191,7 +201,8 @@ pub fn build(snapshot: Option<&Value>, ops: &[OutboxItem]) -> Local {
         .into_iter()
         .map(|mut p| {
             if let Some(delta) = stock.get(&i(&p["id"])) {
-                p["stockQty"] = (i(&p["stockQty"]) + delta).into();
+                // Rounded to grams/millilitres so float steps do not show up as 2.9999999.
+                p["stockQty"] = (((f(&p["stockQty"]) + delta) * 1000.0).round() / 1000.0).into();
             }
             p
         })
@@ -208,7 +219,7 @@ mod tests {
         OutboxItem { seq: 0, uuid: "op".into(), kind: kind.into(), data, created_at: 0, status: "pending".into(), error: None }
     }
 
-    fn sale(uuid: &str, shift: &str, qty: i64) -> OutboxItem {
+    fn sale(uuid: &str, shift: &str, qty: f64) -> OutboxItem {
         op("sale", json!({ "uuid": uuid, "shiftUuid": shift, "soldAt": 5,
             "items": [{ "productId": 1, "qty": qty, "unitPriceMilli": 2000 }] }))
     }
@@ -228,21 +239,21 @@ mod tests {
         let l = build(Some(&snapshot()), &[]);
         let s = l.shift.unwrap();
         assert_eq!((s.sale_count, s.sales_total_milli, s.expected_cash_milli, s.pending), (1, 4000, 4700, false));
-        assert_eq!(l.products[0]["stockQty"], 20);
+        assert_eq!(l.products[0]["stockQty"], 20.0);
     }
 
     #[test]
     fn offline_sales_and_voids_on_top_of_the_snapshot() {
         let ops = [
-            sale("b", "s1", 3),
+            sale("b", "s1", 3.0),
             op("void_sale", json!({ "uuid": "a", "voidedAt": 6 })), // synced sale: stock back on the tablet
-            sale("c", "s1", 1),
+            sale("c", "s1", 1.0),
             op("void_sale", json!({ "uuid": "c", "voidedAt": 7 })), // unsynced sale: its deduction is undone
         ];
         let l = build(Some(&snapshot()), &ops);
         let s = l.shift.unwrap();
         assert_eq!((s.sale_count, s.sales_total_milli, s.expected_cash_milli, s.pending), (1, 6000, 6700, true));
-        assert_eq!(l.products[0]["stockQty"], 20 - 3 + 2);
+        assert_eq!(l.products[0]["stockQty"], 19.0);
         assert_eq!(l.sales.iter().map(|x| (x.uuid.as_deref().unwrap(), x.voided)).collect::<Vec<_>>(),
             [("a", true), ("b", false), ("c", true)]);
         assert_eq!(l.sales[1].lines[0].name, "صمون");
@@ -251,16 +262,30 @@ mod tests {
     #[test]
     fn close_and_reopen_offline() {
         let ops = [
-            sale("b", "s1", 1),
+            sale("b", "s1", 1.0),
             op("close_shift", json!({ "uuid": "s1", "closedAt": 9, "countedCashMilli": 0 })),
             op("open_shift", json!({ "uuid": "s2", "openedAt": 10, "openingCashMilli": 500 })),
-            sale("d", "s2", 2),
+            sale("d", "s2", 2.0),
         ];
         let l = build(Some(&snapshot()), &ops);
         let s = l.shift.unwrap();
         assert_eq!((s.uuid.as_str(), s.sales_total_milli, s.drawer_payments_milli, s.expected_cash_milli), ("s2", 4000, 0, 4500));
         assert_eq!(l.sales.len(), 1);
-        assert_eq!(l.products[0]["stockQty"], 20 - 1 - 2);
+        assert_eq!(l.products[0]["stockQty"], 17.0);
+    }
+
+    #[test]
+    fn weighed_sales_keep_fractions() {
+        let snap = json!({
+            "products": [{ "id": 1, "name": "كعك", "priceMilli": 30000, "stockQty": 5.0, "unit": "kg" }],
+            "openShift": { "shift": { "uuid": "s1", "openedAt": 1, "openingCashMilli": 0 }, "drawerPaymentsMilli": 0 },
+            "shiftSales": []
+        });
+        let l = build(Some(&snap), &[sale("b", "s1", 0.75), sale("c", "s1", 0.333)]);
+        // Charged at the tablet's price (2000/kg in the op), each line rounded to whole milli.
+        assert_eq!(l.sales.iter().map(|x| x.total_milli).collect::<Vec<_>>(), [1500, 666]);
+        assert_eq!(l.shift.unwrap().sales_total_milli, 2166);
+        assert_eq!(l.products[0]["stockQty"], 3.917);
     }
 
     #[test]

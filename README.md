@@ -80,12 +80,17 @@ Schema migrations are in `crates/core/migrations/` and run on startup (`PRAGMA u
   builds start with Windows by default (hidden in the tray); **الإعدادات → التشغيل** turns that off.
 - The installer adds a Windows Firewall rule allowing the app on the local subnet; the uninstaller removes it.
 
-## Management PIN and production units
+## Management PIN, product units and production entry
 
 - **الإعدادات → رمز دخول الإدارة** locks the app with a 4–8 digit PIN, asked at start and whenever the window is opened
   from the tray; the manager phone app uses the same PIN. Activating it shows a one-time **recovery code**; since the app
   is offline, that code is the only way to reset a forgotten PIN («نسيت الرمز؟» on the PIN prompt), and each reset issues
   a new code. The PIN and code are stored as salted hashes; this is a screen lock, not encryption of the database file.
   Clearing demo data keeps the PIN.
-- **الإنتاج** can be entered in pieces, batches or kg. For kg the weight is converted to pieces through the product recipe
-  (full dough weight, or the weight of one chosen ingredient such as flour); the history shows both.
+- **Product units**: each product has a unit of measure (حبة, كغ, غ, لتر, مل, عبوة, صينية), chosen in the product form.
+  The recipe yield, price, cost, stock, low-stock level, production, POS quantity, adjustments and reports are all in that
+  unit. Count units (حبة, عبوة, صينية) take whole numbers; weight and volume units take up to 3 decimals (e.g. 0.75 كغ at
+  the POS tablet). The unit is locked once the product has a production, sale or stock adjustment.
+- **الإنتاج** can be entered in the product's unit, in batches, or as kg of dough. Dough weight is converted to the
+  product's unit through the recipe (full dough weight, or the weight of one chosen ingredient such as flour); the history
+  shows both.

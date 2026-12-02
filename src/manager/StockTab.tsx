@@ -1,5 +1,6 @@
 import { Badge, Card, Group, Stack, Text, Title } from '@mantine/core';
 import { STOCK_STATUS, UNIT_LABELS } from '../api/labels';
+import { formatUnitQty } from '../api/labels';
 import { formatQty } from '../lib/money';
 import { useManagerView } from './api';
 
@@ -42,7 +43,7 @@ export function StockTab() {
           {lowStockProducts.map((p) => (
             <Group key={p.id} justify="space-between">
               <Text>{p.name}</Text>
-              <Text c="red.8" fw={600}>{`${p.stockQty} (الحد ${p.lowStockQty})`}</Text>
+              <Text c="red.8" fw={600}>{`${formatUnitQty(p.stockQty, p.unit)} (الحد ${formatQty(p.lowStockQty)})`}</Text>
             </Group>
           ))}
         </>

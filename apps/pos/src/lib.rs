@@ -129,7 +129,8 @@ fn open_shift(pos: State<Pos>, opening_cash_milli: i64) -> Result<()> {
 #[serde(rename_all = "camelCase")]
 struct CartLine {
     product_id: i64,
-    qty: i64,
+    /// In the product's unit; fractional for weight/volume units.
+    qty: f64,
 }
 
 #[tauri::command]
@@ -138,9 +139,9 @@ fn create_sale(pos: State<Pos>, items: Vec<CartLine>) -> Result<LocalSale> {
     let Some(shift) = local.shift else {
         return invalid("افتح وردية قبل البيع");
     };
-    let mut merged: BTreeMap<i64, i64> = BTreeMap::new();
+    let mut merged: BTreeMap<i64, f64> = BTreeMap::new();
     for l in &items {
-        if l.qty <= 0 {
+        if !(l.qty > 0.0) || !l.qty.is_finite() {
             return invalid("قيمة غير صالحة");
         }
         *merged.entry(l.product_id).or_default() += l.qty;
@@ -154,6 +155,12 @@ fn create_sale(pos: State<Pos>, items: Vec<CartLine>) -> Result<LocalSale> {
         let Some(p) = product.filter(|p| p["priceMilli"].as_i64().unwrap_or(0) > 0) else {
             return invalid("منتج غير متاح للبيع");
         };
+        // Count units (pieces, packs, trays) sell whole; weights and volumes to the gram/millilitre.
+        let counted = matches!(p["unit"].as_str(), None | Some("pcs" | "pack" | "tray"));
+        let qty = (qty * 1000.0).round() / 1000.0;
+        if counted && qty.fract() != 0.0 {
+            return invalid("الكمية يجب أن تكون عدداً صحيحاً");
+        }
         lines.push(view::SaleLine {
             product_id,
             name: p["name"].as_str().unwrap_or_default().to_string(),
@@ -171,7 +178,7 @@ fn create_sale(pos: State<Pos>, items: Vec<CartLine>) -> Result<LocalSale> {
     Ok(LocalSale {
         uuid: Some(uuid),
         created_at: sold_at,
-        total_milli: lines.iter().map(|l| l.qty * l.unit_price_milli).sum(),
+        total_milli: lines.iter().map(view::line_total).sum(),
         lines,
         voided: false,
         pending: true,

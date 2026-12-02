@@ -3,15 +3,15 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult, invalid, not_found};
 use crate::models::*;
-use crate::services::{catalog, date_bounds, open_shift_id, opt_text, shift_is_closed};
+use crate::services::{catalog, date_bounds, fits_unit, open_shift_id, opt_text, round, shift_is_closed};
 
 pub fn create_sale(conn: &mut Connection, input: SaleInput) -> AppResult<Sale> {
     if input.items.is_empty() {
         return invalid("السلة فارغة");
     }
-    let mut merged: Vec<(i64, i64)> = Vec::new();
+    let mut merged: Vec<(i64, f64)> = Vec::new();
     for line in &input.items {
-        if line.qty <= 0 {
+        if !(line.qty > 0.0) || !line.qty.is_finite() {
             return invalid("قيمة غير صالحة");
         }
         match merged.iter_mut().find(|(id, _)| *id == line.product_id) {
@@ -23,16 +23,20 @@ pub fn create_sale(conn: &mut Connection, input: SaleInput) -> AppResult<Sale> {
     let Some(shift_id) = open_shift_id(&tx)? else {
         return invalid("افتح وردية قبل البيع");
     };
+
     let mut lines = Vec::with_capacity(merged.len());
     for (product_id, qty) in merged {
-        let row: Option<(String, i64, bool)> = tx
-            .query_row("SELECT name, price_milli, archived FROM products WHERE id = ?1", [product_id], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        let row: Option<(String, i64, bool, String)> = tx
+            .query_row("SELECT name, price_milli, archived, unit FROM products WHERE id = ?1", [product_id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
             })
             .optional()?;
-        let Some((name, price, false)) = row.filter(|(_, price, _)| *price > 0) else {
+        let Some((name, price, false, unit)) = row.filter(|(_, price, _, _)| *price > 0) else {
             return invalid("منتج غير متاح للبيع");
         };
+        if !fits_unit(&unit, qty) {
+            return invalid("الكمية يجب أن تكون عدداً صحيحاً");
+        }
         let (cost, overhead) = catalog::sale_costs(&tx, product_id)?;
         lines.push(Line { product_id, name, qty, price, cost, overhead });
     }
@@ -49,10 +53,9 @@ pub fn apply_pos_sale(tx: &Connection, device_id: i64, input: DeviceSaleInput) -
     if input.items.is_empty() {
         return invalid("السلة فارغة");
     }
-    if input.items.iter().any(|l| l.qty <= 0 || l.unit_price_milli < 0) {
+    if input.items.iter().any(|l| !(l.qty > 0.0) || !l.qty.is_finite() || l.unit_price_milli < 0) {
         return invalid("قيمة غير صالحة");
     }
-    let tx = tx;
     let shift: Option<(i64, Option<i64>)> = tx
         .query_row("SELECT id, closed_at FROM shifts WHERE uuid = ?1", [&input.shift_uuid], |r| {
             Ok((r.get(0)?, r.get(1)?))
@@ -65,11 +68,15 @@ pub fn apply_pos_sale(tx: &Connection, device_id: i64, input: DeviceSaleInput) -
     };
     let mut lines = Vec::with_capacity(input.items.len());
     for l in &input.items {
-        let name: Option<String> =
-            tx.query_row("SELECT name FROM products WHERE id = ?1", [l.product_id], |r| r.get(0)).optional()?;
-        let Some(name) = name else {
+        let row: Option<(String, String)> = tx
+            .query_row("SELECT name, unit FROM products WHERE id = ?1", [l.product_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        let Some((name, unit)) = row else {
             return invalid("منتج غير موجود");
         };
+        if !fits_unit(&unit, l.qty) {
+            return invalid("الكمية يجب أن تكون عدداً صحيحاً");
+        }
         let (cost, overhead) = catalog::sale_costs(tx, l.product_id)?;
         lines.push(Line { product_id: l.product_id, name, qty: l.qty, price: l.unit_price_milli, cost, overhead });
     }
@@ -77,10 +84,11 @@ pub fn apply_pos_sale(tx: &Connection, device_id: i64, input: DeviceSaleInput) -
     load_sale(tx, sale_id)
 }
 
+/// A sale line in the product's unit (fractional for weight/volume units).
 struct Line {
     product_id: i64,
     name: String,
-    qty: i64,
+    qty: f64,
     price: i64,
     cost: i64,
     overhead: i64,
@@ -94,8 +102,8 @@ fn insert_sale(
     uuid: Option<&str>,
     device_id: Option<i64>,
 ) -> AppResult<i64> {
-    let total: i64 = lines.iter().map(|l| l.qty * l.price).sum();
-    let cost: i64 = lines.iter().map(|l| l.qty * l.cost).sum();
+    let total: i64 = lines.iter().map(|l| round(l.qty * l.price as f64)).sum();
+    let cost: i64 = lines.iter().map(|l| round(l.qty * l.cost as f64)).sum();
     tx.execute(
         "INSERT INTO sales (shift_id, total_milli, cost_milli, created_at, uuid, device_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![shift_id, total, cost, at, uuid, device_id],
@@ -106,7 +114,7 @@ fn insert_sale(
             "INSERT INTO sale_items (sale_id, product_id, product_name, qty, unit_price_milli, unit_cost_milli,
                unit_overhead_milli, line_total_milli, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![sale_id, l.product_id, l.name, l.qty, l.price, l.cost, l.overhead, l.qty * l.price, at],
+            params![sale_id, l.product_id, l.name, l.qty, l.price, l.cost, l.overhead, round(l.qty * l.price as f64), at],
         )?;
         tx.execute("UPDATE products SET stock_qty = stock_qty - ?1 WHERE id = ?2", params![l.qty, l.product_id])?;
     }
@@ -115,8 +123,9 @@ fn insert_sale(
 
 fn load_items(conn: &Connection, sale_id: i64) -> AppResult<Vec<SaleItem>> {
     let mut stmt = conn.prepare(
-        "SELECT id, product_id, product_name, qty, unit_price_milli, unit_cost_milli, unit_overhead_milli, line_total_milli
-         FROM sale_items WHERE sale_id = ?1 ORDER BY id",
+        "SELECT si.id, si.product_id, si.product_name, si.qty, p.unit, si.unit_price_milli, si.unit_cost_milli,
+                si.unit_overhead_milli, si.line_total_milli
+         FROM sale_items si JOIN products p ON p.id = si.product_id WHERE si.sale_id = ?1 ORDER BY si.id",
     )?;
     let rows = stmt.query_map([sale_id], |r| {
         Ok(SaleItem {
@@ -124,10 +133,11 @@ fn load_items(conn: &Connection, sale_id: i64) -> AppResult<Vec<SaleItem>> {
             product_id: r.get(1)?,
             product_name: r.get(2)?,
             qty: r.get(3)?,
-            unit_price_milli: r.get(4)?,
-            unit_cost_milli: r.get(5)?,
-            unit_overhead_milli: r.get(6)?,
-            line_total_milli: r.get(7)?,
+            unit: r.get(4)?,
+            unit_price_milli: r.get(5)?,
+            unit_cost_milli: r.get(6)?,
+            unit_overhead_milli: r.get(7)?,
+            line_total_milli: r.get(8)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -322,18 +332,20 @@ mod tests {
     fn pos_shift_drawer() {
         let mut c = conn();
         let f = fixture(&mut c);
-        produce(&mut c, f.product_id, 30, vec![f.ahmad, f.salem], "2025-03-02 08:00");
-        let cart = || SaleInput { items: vec![CartLine { product_id: f.product_id, qty: 3 }] };
+        produce(&mut c, f.product_id, 30.0, vec![f.ahmad, f.salem], "2025-03-02 08:00");
+        let cart = || SaleInput { items: vec![CartLine { product_id: f.product_id, qty: 3.0 }] };
 
         assert_eq!(err(create_sale(&mut c, cart())), "افتح وردية قبل البيع");
         shifts::open_shift(&c, OpenShiftInput { opening_cash_milli: 100000 }).unwrap();
         let sale = create_sale(&mut c, cart()).unwrap();
         assert_eq!((sale.total_milli, sale.cost_milli), (6000, 2025));
         assert_eq!(sale.items[0].unit_overhead_milli, 100);
-        assert_eq!(product(&c, "خبز عربي").stock_qty, 27);
+        assert_eq!(product(&c, "خبز عربي").stock_qty, 27.0);
+        let half = SaleInput { items: vec![CartLine { product_id: f.product_id, qty: 1.5 }] };
+        assert_eq!(err(create_sale(&mut c, half)), "الكمية يجب أن تكون عدداً صحيحاً");
 
         void_sale(&mut c, sale.id).unwrap();
-        assert_eq!(product(&c, "خبز عربي").stock_qty, 30);
+        assert_eq!(product(&c, "خبز عربي").stock_qty, 30.0);
         assert_eq!(err(void_sale(&mut c, sale.id)), "الفاتورة ملغاة مسبقاً");
         let sale = create_sale(&mut c, cart()).unwrap();
 
@@ -380,7 +392,7 @@ mod tests {
         shifts::open_shift(&c, OpenShiftInput { opening_cash_milli: 0 }).unwrap();
         let unpriced = id_of(&c, "products", "صمون");
         assert_eq!(
-            err(create_sale(&mut c, SaleInput { items: vec![CartLine { product_id: unpriced, qty: 1 }] })),
+            err(create_sale(&mut c, SaleInput { items: vec![CartLine { product_id: unpriced, qty: 1.0 }] })),
             "منتج غير متاح للبيع"
         );
         assert_eq!(err(create_sale(&mut c, SaleInput { items: vec![] })), "السلة فارغة");
@@ -402,7 +414,7 @@ mod tests {
         delete_daily_sale(&c, id).unwrap();
     }
 
-    fn device_sale(uuid: &str, shift: &str, at: i64, product_id: i64, qty: i64, price: i64) -> DeviceSaleInput {
+    fn device_sale(uuid: &str, shift: &str, at: i64, product_id: i64, qty: f64, price: i64) -> DeviceSaleInput {
         DeviceSaleInput {
             uuid: uuid.into(),
             shift_uuid: shift.into(),
@@ -415,7 +427,7 @@ mod tests {
     fn tablet_shift_flow_uses_device_times_prices_and_pc_drawer_payments() {
         let mut c = conn();
         let f = fixture(&mut c);
-        produce(&mut c, f.product_id, 30, vec![f.ahmad, f.salem], "2025-03-02 08:00");
+        produce(&mut c, f.product_id, 30.0, vec![f.ahmad, f.salem], "2025-03-02 08:00");
         let t = |s: &str| local_ms(&c, s);
         let (t0, t1, t2, t3, t4) =
             (t("2025-03-03 07:00"), t("2025-03-03 08:00"), t("2025-03-03 09:00"), t("2025-03-03 10:00"), t("2025-03-03 18:00"));
@@ -425,19 +437,24 @@ mod tests {
         assert_eq!(shift.opened_at, t0);
         assert_eq!(err(shifts::open_shift_from_device(&c, 7, open("s2", t1))), "توجد وردية مفتوحة بالفعل");
 
-        let a = apply_pos_sale(&mut c, 7, device_sale("a", "s1", t1, f.product_id, 3, 2000)).unwrap();
+        let a = apply_pos_sale(&mut c, 7, device_sale("a", "s1", t1, f.product_id, 3.0, 2000)).unwrap();
         assert_eq!((a.total_milli, a.cost_milli, a.created_at), (6000, 2025, t1));
         // The PC raises the price before the next queued sale arrives: the tablet's price is kept.
         c.execute("UPDATE products SET price_milli = 2500 WHERE id = ?1", [f.product_id]).unwrap();
-        let b = apply_pos_sale(&mut c, 7, device_sale("b", "s1", t2, f.product_id, 2, 2000)).unwrap();
+        let b = apply_pos_sale(&mut c, 7, device_sale("b", "s1", t2, f.product_id, 2.0, 2000)).unwrap();
         assert_eq!((b.total_milli, b.items[0].unit_price_milli, b.items[0].unit_cost_milli), (4000, 2000, 675));
-        assert_eq!(product(&c, "خبز عربي").stock_qty, 25);
+        assert_eq!(product(&c, "خبز عربي").stock_qty, 25.0);
+        // The product is counted in pieces, so a fractional quantity from the tablet is refused.
+        assert_eq!(
+            err(apply_pos_sale(&mut c, 7, device_sale("h", "s1", t2, f.product_id, 1.5, 2000))),
+            "الكمية يجب أن تكون عدداً صحيحاً"
+        );
         let device: i64 = c.query_row("SELECT device_id FROM sales WHERE uuid = 'b'", [], |r| r.get(0)).unwrap();
         assert_eq!(device, 7);
 
         void_sale_by_uuid(&mut c, DeviceVoidSaleInput { uuid: "a".into(), voided_at: t3 }).unwrap();
         assert_eq!(list_sales(&c, Range::all()).unwrap().iter().find(|s| s.id == a.id).unwrap().voided_at, Some(t3));
-        assert_eq!(product(&c, "خبز عربي").stock_qty, 28);
+        assert_eq!(product(&c, "خبز عربي").stock_qty, 28.0);
 
         // A drawer expense recorded on the PC during the shift, which the tablet never saw.
         expenses::create_expense(
@@ -461,8 +478,8 @@ mod tests {
 
         assert_eq!(err(shifts::close_shift_by_uuid(&mut c, close("s1"))), "الوردية مغلقة مسبقاً");
         assert_eq!(err(shifts::close_shift_by_uuid(&mut c, close("nope"))), "الوردية غير موجودة");
-        assert_eq!(err(apply_pos_sale(&mut c, 7, device_sale("c", "s1", t4, f.product_id, 1, 2000))), "لا يمكن البيع في وردية مغلقة");
-        assert_eq!(err(apply_pos_sale(&mut c, 7, device_sale("c", "nope", t4, f.product_id, 1, 2000))), "الوردية غير موجودة");
+        assert_eq!(err(apply_pos_sale(&mut c, 7, device_sale("c", "s1", t4, f.product_id, 1.0, 2000))), "لا يمكن البيع في وردية مغلقة");
+        assert_eq!(err(apply_pos_sale(&mut c, 7, device_sale("c", "nope", t4, f.product_id, 1.0, 2000))), "الوردية غير موجودة");
         assert_eq!(
             err(void_sale_by_uuid(&mut c, DeviceVoidSaleInput { uuid: "b".into(), voided_at: t4 })),
             "لا يمكن إلغاء فاتورة من وردية مغلقة"
@@ -470,8 +487,8 @@ mod tests {
         assert_eq!(err(void_sale_by_uuid(&mut c, DeviceVoidSaleInput { uuid: "x".into(), voided_at: t4 })), "الفاتورة غير موجودة");
 
         shifts::open_shift_from_device(&c, 7, open("s3", t4)).unwrap();
-        assert_eq!(err(apply_pos_sale(&mut c, 7, device_sale("d", "s3", t4, 9999, 1, 2000))), "منتج غير موجود");
-        assert_eq!(err(apply_pos_sale(&mut c, 7, device_sale("d", "s3", t4, f.product_id, 0, 2000))), "قيمة غير صالحة");
+        assert_eq!(err(apply_pos_sale(&mut c, 7, device_sale("d", "s3", t4, 9999, 1.0, 2000))), "منتج غير موجود");
+        assert_eq!(err(apply_pos_sale(&mut c, 7, device_sale("d", "s3", t4, f.product_id, 0.0, 2000))), "قيمة غير صالحة");
     }
 
     #[test]

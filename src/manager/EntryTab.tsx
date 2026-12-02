@@ -14,7 +14,7 @@ import {
 import { DatePickerInput } from '@mantine/dates';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
-import { UNIT_LABELS } from '../api/labels';
+import { UNIT_LABELS, isCountUnit } from '../api/labels';
 import type { ProductionEntryUnit, ProductionInput, ProductionPreview } from '../api/types';
 import { MoneyInput } from '../components/MoneyInput';
 import { discardOp, useSyncStatus } from '../device/api';
@@ -197,14 +197,16 @@ function ProductionForm({
   const { data: status } = useSyncStatus();
   const [date, setDate] = useState<string | null>(toLocalDateString(initial?.producedAt ?? new Date()));
   const [productId, setProductId] = useState<string | null>(initial ? String(initial.productId) : null);
-  const [unit, setUnit] = useState<ProductionEntryUnit>(initial?.unit ?? 'pieces');
+  const [unit, setUnit] = useState<ProductionEntryUnit>(initial?.unit ?? 'units');
   const [basisId, setBasisId] = useState(initial?.basisIngredientId ? String(initial.basisIngredientId) : '');
-  const [qty, setQty] = useState<number | string>(initial ? (initial.unit && initial.unit !== 'pieces' ? initial.quantity ?? '' : initial.units) : '');
+  const [qty, setQty] = useState<number | string>(initial ? (initial.unit && initial.unit !== 'units' ? initial.quantity ?? '' : initial.units) : '');
   const [staffIds, setStaffIds] = useState<string[]>(initial?.staffIds.map(String) ?? []);
   const [note, setNote] = useState(initial?.note ?? '');
   const [preview, setPreview] = useState<ProductionPreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
 
+  const product = data.products.find((p) => String(p.id) === productId);
+  const productUnit = product?.unit ?? 'pcs';
   const recipe = data.recipes.find((r) => String(r.productId) === productId)?.lines ?? [];
   const basisOptions = [
     { value: '', label: 'وزن العجينة الكامل' },
@@ -214,9 +216,9 @@ function ProductionForm({
   ];
   const basis = basisOptions.some((o) => o.value === basisId) ? basisId : '';
   const n = Number(qty);
-  const valid = !!productId && qty !== '' && n > 0 && (unit !== 'pieces' || Number.isInteger(n));
+  const valid = !!productId && qty !== '' && n > 0 && (unit !== 'units' || !isCountUnit(productUnit) || Number.isInteger(n));
   const input: ProductionInput =
-    unit === 'pieces'
+    unit === 'units'
       ? { productId: Number(productId), units: n, staffIds: staffIds.map(Number) }
       : {
           productId: Number(productId),
@@ -256,9 +258,9 @@ function ProductionForm({
       <SegmentedControl
         fullWidth
         data={[
-          { value: 'pieces', label: 'قطعة' },
+          { value: 'units', label: UNIT_LABELS[productUnit] },
           { value: 'batches', label: 'دفعة' },
-          { value: 'kg', label: 'كغ' },
+          { value: 'kg', label: 'كغ عجين' },
         ]}
         value={unit}
         onChange={(v) => {
@@ -279,9 +281,9 @@ function ProductionForm({
         />
       )}
       <NumberInput
-        label={unit === 'kg' ? 'الكمية المنتجة (كغ)' : unit === 'batches' ? 'عدد الدفعات' : 'الكمية المنتجة (قطعة)'}
+        label={unit === 'kg' ? 'الكمية المنتجة (كغ)' : unit === 'batches' ? 'عدد الدفعات' : `الكمية المنتجة (${UNIT_LABELS[productUnit]})`}
         min={0}
-        allowDecimal={unit !== 'pieces'}
+        allowDecimal={unit !== 'units' || !isCountUnit(productUnit)}
         decimalScale={3}
         allowNegative={false}
         hideControls

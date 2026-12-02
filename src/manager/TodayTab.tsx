@@ -1,6 +1,7 @@
 import { Card, Group, Progress, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useSyncStatus } from '../device/api';
 import { formatDateTime, formatTime } from '../lib/dates';
+import { formatUnitQty } from '../api/labels';
 import { formatQty } from '../lib/money';
 import { useMoney } from '../lib/useSettings';
 import { useManagerView } from './api';
@@ -73,7 +74,7 @@ export function TodayTab() {
           value={fmt(today.netProfitMilli)}
           color={today.netProfitMilli < 0 ? 'red.8' : 'green.8'}
         />
-        <Stat label="الإنتاج" value={`${formatQty(today.unitsProduced)} قطعة`} />
+        <Stat label="الإنتاج" value={today.unitsProduced.map((u) => formatUnitQty(u.qty, u.unit)).join(' • ') || '0'} />
         <Stat label="الديزل المستهلك" value={`${formatQty(today.dieselLitersUsed)} لتر`} />
       </SimpleGrid>
       <Card withBorder radius="lg" p="md">

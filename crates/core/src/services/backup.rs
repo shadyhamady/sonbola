@@ -304,7 +304,7 @@ mod tests {
                  ALTER TABLE shifts DROP COLUMN uuid; ALTER TABLE shifts DROP COLUMN device_id;
                  ALTER TABLE sales DROP COLUMN uuid; ALTER TABLE sales DROP COLUMN device_id;
                  DELETE FROM settings WHERE key IN ('server_id', 'db_epoch');
-                 PRAGMA user_version = 2; PRAGMA journal_mode = DELETE;",
+                 PRAGMA user_version = 3; PRAGMA journal_mode = DELETE;",
             )
             .unwrap();
         }
