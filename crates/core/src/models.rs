@@ -725,6 +725,8 @@ pub struct Sale {
     pub cost_milli: i64,
     pub created_at: i64,
     pub voided_at: Option<i64>,
+    /// Set for sales made on the tablet.
+    pub uuid: Option<String>,
     pub items: Vec<SaleItem>,
 }
 

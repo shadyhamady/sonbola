@@ -133,7 +133,7 @@ fn load_items(conn: &Connection, sale_id: i64) -> AppResult<Vec<SaleItem>> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-const SALE_COLS: &str = "id, shift_id, total_milli, cost_milli, created_at, voided_at";
+const SALE_COLS: &str = "id, shift_id, total_milli, cost_milli, created_at, voided_at, uuid";
 
 fn sale_row(r: &rusqlite::Row) -> rusqlite::Result<Sale> {
     Ok(Sale {
@@ -143,6 +143,7 @@ fn sale_row(r: &rusqlite::Row) -> rusqlite::Result<Sale> {
         cost_milli: r.get(3)?,
         created_at: r.get(4)?,
         voided_at: r.get(5)?,
+        uuid: r.get(6)?,
         items: vec![],
     })
 }
@@ -153,6 +154,16 @@ fn load_sale(conn: &Connection, id: i64) -> AppResult<Sale> {
         .map_err(not_found)?;
     sale.items = load_items(conn, id)?;
     Ok(sale)
+}
+
+/// Every sale of a shift, oldest first (the tablet's view of its open shift).
+pub fn list_shift_sales(conn: &Connection, shift_id: i64) -> AppResult<Vec<Sale>> {
+    let mut stmt = conn.prepare(&format!("SELECT {SALE_COLS} FROM sales WHERE shift_id = ?1 ORDER BY id"))?;
+    let mut sales: Vec<Sale> = stmt.query_map([shift_id], sale_row)?.collect::<Result<_, _>>()?;
+    for s in &mut sales {
+        s.items = load_items(conn, s.id)?;
+    }
+    Ok(sales)
 }
 
 pub fn void_sale(conn: &mut Connection, id: i64) -> AppResult<()> {

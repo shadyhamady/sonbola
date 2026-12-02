@@ -255,6 +255,13 @@ impl Client {
         self.store.lock().unwrap().cache("snapshot")
     }
 
+    /// The snapshot plus the operations not yet reflected in it, read together so a device's local view (e.g. the
+    /// POS shift and stock) never counts an operation twice or misses it while a sync is in flight.
+    pub fn local_state(&self) -> Result<(Option<(Value, i64)>, Vec<OutboxItem>)> {
+        let store = self.store.lock().unwrap();
+        Ok((store.cache("snapshot")?, store.unreflected()?))
+    }
+
     /// Answers `Problem::EpochChanged`: send the waiting operations into the PC's new data, or discard them.
     pub fn resolve_epoch(&self, send: bool) -> Result<()> {
         {
@@ -374,7 +381,7 @@ impl Client {
             self.push(&p)?;
         }
         let snapshot = self.http.call(&p.host, p.port, Method::Get, self.snapshot_path(), Some(&p.token), None)?;
-        self.store.lock().unwrap().set_cache("snapshot", &snapshot)?;
+        self.store.lock().unwrap().set_snapshot(&snapshot)?;
         self.status.lock().unwrap().last_sync_at = Some(now_ms());
         Ok(())
     }
@@ -397,7 +404,7 @@ impl Client {
             let store = self.store.lock().unwrap();
             for r in res.results {
                 if r.status == "applied" {
-                    store.mark_applied(&r.uuid)?;
+                    store.mark_sent(&r.uuid)?;
                 } else {
                     store.mark_rejected(&r.uuid, r.error.as_deref().unwrap_or("رفضها الحاسوب"))?;
                 }

@@ -147,6 +147,8 @@ pub struct PosSnapshot {
     /// Products that can be sold: not archived and priced.
     pub products: Vec<Product>,
     pub open_shift: Option<ShiftSummary>,
+    /// Sales of the open shift (voided ones included), so the tablet can show and void them.
+    pub shift_sales: Vec<Sale>,
 }
 
 /// The management PIN as stored on the PC, so the phone can check it offline. Absent when no PIN is set.

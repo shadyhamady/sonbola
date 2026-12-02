@@ -88,6 +88,8 @@ jobs:
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The repo holds several Tauri apps; the installers are the Windows management app.
+          TAURI_APP_PATH: apps/desktop
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
           args: ${{ matrix.args }}

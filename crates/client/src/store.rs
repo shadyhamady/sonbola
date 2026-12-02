@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS outbox (
   kind TEXT NOT NULL,
   payload_json TEXT NOT NULL,
   created_at INTEGER NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'rejected')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'rejected')),
   error TEXT
 );
 ";
@@ -100,7 +100,9 @@ impl Store {
 
     /// Forgets the PC and its data; the outbox is kept unless `drop_outbox`.
     pub fn clear_pairing(&self, drop_outbox: bool) -> Result<()> {
-        self.0.execute_batch("DELETE FROM pairing; DELETE FROM cache; DELETE FROM meta;")?;
+        self.0.execute_batch(
+            "DELETE FROM pairing; DELETE FROM cache; DELETE FROM meta; DELETE FROM outbox WHERE status = 'sent';",
+        )?;
         if drop_outbox {
             self.0.execute("DELETE FROM outbox", [])?;
         }
@@ -124,16 +126,9 @@ impl Store {
         row.map(|(json, at)| Ok((serde_json::from_str(&json)?, at))).transpose()
     }
 
-    pub fn set_cache(&self, key: &str, value: &serde_json::Value) -> Result<()> {
-        self.0.execute(
-            "INSERT OR REPLACE INTO cache (key, json, fetched_at) VALUES (?1, ?2, ?3)",
-            params![key, value.to_string(), now_ms()],
-        )?;
-        Ok(())
-    }
-
+    /// Forgets the snapshot, and the sent operations that only mattered on top of it.
     pub fn clear_cache(&self) -> Result<()> {
-        self.0.execute("DELETE FROM cache", [])?;
+        self.0.execute_batch("DELETE FROM cache; DELETE FROM outbox WHERE status = 'sent';")?;
         Ok(())
     }
 
@@ -163,17 +158,36 @@ impl Store {
         self.items("WHERE status = 'pending'")
     }
 
-    /// Pending and rejected operations, oldest first.
+    /// Pending and rejected operations, oldest first (what the user may need to see or act on).
     pub fn outbox(&self) -> Result<Vec<OutboxItem>> {
-        self.items("")
+        self.items("WHERE status <> 'sent'")
+    }
+
+    /// Operations not yet reflected in the cached snapshot (pending, or applied on the PC but sent after the last
+    /// pull), oldest first: what a device must replay on top of the snapshot for its local view.
+    pub fn unreflected(&self) -> Result<Vec<OutboxItem>> {
+        self.items("WHERE status IN ('pending', 'sent')")
     }
 
     pub fn pending_count(&self) -> Result<i64> {
         Ok(self.0.query_row("SELECT COUNT(*) FROM outbox WHERE status = 'pending'", [], |r| r.get(0))?)
     }
 
-    pub fn mark_applied(&self, uuid: &str) -> Result<()> {
-        self.0.execute("DELETE FROM outbox WHERE uuid = ?1", [uuid])?;
+    /// Applied on the PC; kept until a snapshot that includes it is stored (`set_snapshot`).
+    pub fn mark_sent(&self, uuid: &str) -> Result<()> {
+        self.0.execute("UPDATE outbox SET status = 'sent', error = NULL WHERE uuid = ?1", [uuid])?;
+        Ok(())
+    }
+
+    /// Stores a fresh snapshot and drops the sent operations it now includes, atomically for local views.
+    pub fn set_snapshot(&mut self, value: &serde_json::Value) -> Result<()> {
+        let tx = self.0.transaction()?;
+        tx.execute(
+            "INSERT OR REPLACE INTO cache (key, json, fetched_at) VALUES ('snapshot', ?1, ?2)",
+            params![value.to_string(), now_ms()],
+        )?;
+        tx.execute("DELETE FROM outbox WHERE status = 'sent'", [])?;
+        tx.commit()?;
         Ok(())
     }
 

@@ -497,6 +497,7 @@ export interface Sale {
   costMilli: number;
   createdAt: number;
   voidedAt: number | null;
+  uuid: string | null;
   items: SaleItem[];
 }
 

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Sonbola POS",
+  "version": "0.3.0",
+  "identifier": "com.sonbola.pos",
+  "build": {
+    "beforeDevCommand": { "script": "pnpm dev", "cwd": "../.." },
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": { "script": "pnpm build", "cwd": "../.." },
+    "frontendDist": "../../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "سنبلة — نقطة البيع",
+        "url": "pos.html",
+        "width": 1280,
+        "height": 800
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "android": {
+      "minSdkVersion": 28
+    }
+  }
+}

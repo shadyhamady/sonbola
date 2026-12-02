@@ -108,6 +108,10 @@ pub fn pos_snapshot(conn: &Connection) -> AppResult<PosSnapshot> {
         settings: settings::get_settings(conn)?,
         categories: catalog::list_product_categories(conn)?,
         products: catalog::list_products(conn, false)?.into_iter().filter(|p| p.price_milli > 0).collect(),
+        shift_sales: match shifts::get_open_shift(conn)? {
+            Some(s) => sales::list_shift_sales(conn, s.id)?,
+            None => vec![],
+        },
         open_shift: open_shift_summary(conn)?,
     })
 }
