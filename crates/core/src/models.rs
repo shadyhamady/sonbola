@@ -621,6 +621,26 @@ pub struct CloseShiftInput {
     pub note: Option<String>,
 }
 
+// Operations sent by the POS tablet. `uuid` is generated on the tablet; times are the tablet's clock at the real
+// event, which may be long before the operation reaches the PC.
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceOpenShiftInput {
+    pub uuid: String,
+    pub opened_at: i64,
+    pub opening_cash_milli: i64,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceCloseShiftInput {
+    pub uuid: String,
+    pub closed_at: i64,
+    pub counted_cash_milli: i64,
+    pub note: Option<String>,
+}
+
 // ---------- sales ----------
 
 #[derive(Deserialize, Debug, Clone)]
@@ -634,6 +654,32 @@ pub struct CartLine {
 #[serde(rename_all = "camelCase")]
 pub struct SaleInput {
     pub items: Vec<CartLine>,
+}
+
+/// A sale line as charged on the tablet: the price is the one the customer paid, not the PC's current price.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceSaleLine {
+    pub product_id: i64,
+    pub qty: i64,
+    pub unit_price_milli: i64,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceSaleInput {
+    pub uuid: String,
+    pub shift_uuid: String,
+    pub sold_at: i64,
+    pub items: Vec<DeviceSaleLine>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceVoidSaleInput {
+    /// The sale's uuid.
+    pub uuid: String,
+    pub voided_at: i64,
 }
 
 #[derive(Serialize, Debug, Clone)]

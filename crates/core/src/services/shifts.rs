@@ -30,17 +30,33 @@ pub fn get_open_shift(conn: &Connection) -> AppResult<Option<Shift>> {
         .optional()?)
 }
 
+/// Opens a shift from the PC. It gets a uuid too, so a paired tablet can sell in it and close it.
 pub fn open_shift(conn: &Connection, input: OpenShiftInput) -> AppResult<Shift> {
-    if input.opening_cash_milli < 0 {
+    insert_shift(conn, None, now_ms(), input.opening_cash_milli, None)
+}
+
+/// Opens a shift sent by the POS tablet, at the tablet's time.
+pub fn open_shift_from_device(conn: &Connection, device_id: i64, input: DeviceOpenShiftInput) -> AppResult<Shift> {
+    insert_shift(conn, Some(&input.uuid), input.opened_at, input.opening_cash_milli, Some(device_id))
+}
+
+fn insert_shift(
+    conn: &Connection,
+    uuid: Option<&str>,
+    opened_at: i64,
+    opening_cash_milli: i64,
+    device_id: Option<i64>,
+) -> AppResult<Shift> {
+    if opening_cash_milli < 0 {
         return invalid("قيمة غير صالحة");
     }
     if open_shift_id(conn)?.is_some() {
         return invalid("توجد وردية مفتوحة بالفعل");
     }
-    let now = now_ms();
     conn.execute(
-        "INSERT INTO shifts (opened_at, opening_cash_milli, created_at) VALUES (?1, ?2, ?1)",
-        params![now, input.opening_cash_milli],
+        "INSERT INTO shifts (opened_at, opening_cash_milli, created_at, uuid, device_id)
+         VALUES (?1, ?2, ?1, COALESCE(?3, lower(hex(randomblob(16)))), ?4)",
+        params![opened_at, opening_cash_milli, uuid, device_id],
     )?;
     let id = conn.last_insert_rowid();
     Ok(conn.query_row(&format!("SELECT {SHIFT_COLS} FROM shifts WHERE id = ?1"), [id], shift_row)?)
@@ -73,21 +89,42 @@ pub fn shift_summary(conn: &Connection, id: i64) -> AppResult<ShiftSummary> {
 }
 
 pub fn close_shift(conn: &mut Connection, input: CloseShiftInput) -> AppResult<ShiftSummary> {
-    if input.counted_cash_milli < 0 {
-        return invalid("قيمة غير صالحة");
-    }
     let tx = conn.transaction()?;
     let Some(id) = open_shift_id(&tx)? else {
         return invalid("لا توجد وردية مفتوحة");
     };
-    let summary = shift_summary(&tx, id)?;
-    tx.execute(
-        "UPDATE shifts SET closed_at = ?1, counted_cash_milli = ?2, expected_cash_milli = ?3, note = ?4 WHERE id = ?5",
-        params![now_ms(), input.counted_cash_milli, summary.expected_cash_milli, opt_text(input.note), id],
-    )?;
-    let closed = shift_summary(&tx, id)?;
+    let closed = close_in(&tx, id, now_ms(), input.counted_cash_milli, input.note)?;
     tx.commit()?;
     Ok(closed)
+}
+
+/// Closes a shift sent by the POS tablet. The expected cash is always recomputed here from the PC's data,
+/// which includes drawer payments recorded on the PC or the phone that the tablet may not have seen.
+pub fn close_shift_by_uuid(conn: &mut Connection, input: DeviceCloseShiftInput) -> AppResult<ShiftSummary> {
+    let tx = conn.transaction()?;
+    let shift: Option<(i64, Option<i64>)> = tx
+        .query_row("SELECT id, closed_at FROM shifts WHERE uuid = ?1", [&input.uuid], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?;
+    let id = match shift {
+        None => return invalid("الوردية غير موجودة"),
+        Some((_, Some(_))) => return invalid("الوردية مغلقة مسبقاً"),
+        Some((id, None)) => id,
+    };
+    let closed = close_in(&tx, id, input.closed_at, input.counted_cash_milli, input.note)?;
+    tx.commit()?;
+    Ok(closed)
+}
+
+fn close_in(tx: &Connection, id: i64, at: i64, counted_cash_milli: i64, note: Option<String>) -> AppResult<ShiftSummary> {
+    if counted_cash_milli < 0 {
+        return invalid("قيمة غير صالحة");
+    }
+    let summary = shift_summary(tx, id)?;
+    tx.execute(
+        "UPDATE shifts SET closed_at = ?1, counted_cash_milli = ?2, expected_cash_milli = ?3, note = ?4 WHERE id = ?5",
+        params![at, counted_cash_milli, summary.expected_cash_milli, opt_text(note), id],
+    )?;
+    shift_summary(tx, id)
 }
 
 pub fn list_shifts(conn: &Connection, range: Range) -> AppResult<Vec<ShiftSummary>> {

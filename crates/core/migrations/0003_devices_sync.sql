@@ -29,6 +29,8 @@ CREATE INDEX idx_sync_ops_device ON sync_ops(device_id, received_at);
 ALTER TABLE shifts ADD COLUMN uuid TEXT;
 ALTER TABLE shifts ADD COLUMN device_id INTEGER;
 CREATE UNIQUE INDEX idx_shifts_uuid ON shifts(uuid);
+-- Every shift has a uuid, so a tablet paired while a PC-opened shift is still open can sell in it and close it.
+UPDATE shifts SET uuid = lower(hex(randomblob(16)));
 ALTER TABLE sales ADD COLUMN uuid TEXT;
 ALTER TABLE sales ADD COLUMN device_id INTEGER;
 CREATE UNIQUE INDEX idx_sales_uuid ON sales(uuid);
