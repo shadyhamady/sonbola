@@ -1,96 +1,132 @@
-# سنبلة (Sonbola)
+# Sonbola (سنبلة)
 
-Bakery manager for Windows: inventory, recipes and product costing, purchases and supplier payables, production with
-per-production baker pay, payroll, expenses, oven diesel log, manual daily sales, dashboard and cash-view P&L reports.
-Sales and cash-drawer shifts happen on an Android POS tablet that syncs with the PC over the bakery Wi-Fi.
-Arabic (RTL) UI.
+Sonbola runs a bakery from one Windows PC, with an Android tablet as the cash register and an Android phone for the
+manager. The PC keeps all the records. The tablet and phone connect to it over the bakery's Wi-Fi.
 
-Stack: Tauri v2 · React 19 + TypeScript · Mantine 9 · SQLite (rusqlite, bundled).
+- **PC:** ingredients and stock, recipes and product costs, purchases and what you owe suppliers, production and
+  bakers' pay, payroll, expenses, the oven's diesel, daily sales, a dashboard and profit reports.
+- **Tablet (POS):** selling and cash-drawer shifts. It keeps selling if the Wi-Fi or the PC goes down and catches up
+  when the connection comes back.
+- **Phone (manager):** today's numbers at a glance, quick entries (sales, expenses, production, diesel) and stock levels.
 
-## Develop
+The apps are in Arabic. Payments are cash.
 
-Prerequisites: Node 22, pnpm, Rust (stable), Xcode command-line tools on macOS. The Android apps also need JDK 17,
-the Android SDK + NDK (`ANDROID_HOME`, `NDK_HOME`) and the Rust Android targets.
+<p>
+  <img src="docs/screenshots/pos-tablet.png" alt="The POS tablet: products with prices and stock, and a cart with 0.75 kg of كعك" width="68%">
+  <img src="docs/screenshots/manager-phone.png" alt="The manager phone: today's sales, the open shift and expenses" width="22%">
+</p>
 
-The repo has several Tauri apps; `pnpm desktop …`, `pnpm pos …` and `pnpm manager …` pick one (they set
-`TAURI_APP_PATH`).
+## What you need
 
-```sh
-pnpm install
-pnpm desktop dev      # Windows/macOS management app (also serves the devices on port 47123)
-pnpm pos android dev  # POS tablet app on an emulator or USB device (pair manually with 10.0.2.2 on the emulator)
-pnpm manager android dev  # manager phone app, same pairing
-pnpm test             # frontend unit tests (vitest)
-cargo test           # backend, sync and POS view tests (Cargo workspace at the repo root)
-```
+- **A Windows 10 or 11 PC** that stays on while the bakery is open.
+- **An Android tablet** (Android 9 or newer) for the counter.
+- **An Android phone** (Android 9 or newer) for the manager. This is optional.
+- **One Wi-Fi network** that all of them join. Internet is not required.
 
-## Build
+## Download
 
-```sh
-pnpm desktop build                       # macOS: target/release/bundle/{macos,dmg}
-pnpm pos android build --apk             # POS APK; signed when apps/pos/gen/android/keystore.properties exists
-pnpm manager android build --apk         # manager APK; same, under apps/manager/gen/android
-```
+Get the files from the [latest release](https://github.com/shadyhamady/sonbola/releases/latest):
 
-Building the second Android app after the first can leave it without the generated `TauriActivity.kt` (the `tauri`
-crate's build script output is cached per target, not per app); `cargo clean -p tauri --target aarch64-linux-android`
-before switching apps fixes it.
+| File | Install on |
+|---|---|
+| `Sonbola_<version>_windows_x64-setup.exe` | The PC. A small download; fetches a Windows component if it's missing. |
+| `Sonbola_<version>_x64-offline-setup.exe` | The PC, if it has no internet. Larger, but installs without a connection. |
+| `Sonbola-POS_<version>.apk` | The tablet. |
+| `Sonbola-Manager_<version>.apk` | The manager's phone. |
 
-Pushing a `v*` tag runs `.github/workflows/release.yml`, which creates a draft GitHub release with the Windows
-installers (online and offline WebView2) and the signed `Sonbola-POS_<version>.apk` and `Sonbola-Manager_<version>.apk`.
-The three apps must carry the same version (`apps/*/tauri.conf.json`); the workflow stops otherwise.
+Always install the **same version** on the PC, the tablet and the phone.
 
-The APKs are signed with one release key whose secrets must exist in the repository (`ANDROID_KEYSTORE_BASE64`,
-`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`). Keep an offline backup of the key: without it, installed apps cannot
-be updated in place. Local release builds sign when `apps/<app>/gen/android/keystore.properties` exists (git-ignored).
+## Install
 
-The APKs are installed by hand (allow installs from unknown sources). The Android apps draw with the system WebView;
-on devices without Google Play, update "Android System WebView" by sideloading its APK if the layout looks broken.
+**On the PC:** run the setup file. If Windows shows "Windows protected your PC", choose **More info → Run anyway**.
+The installer lets Sonbola through the Windows Firewall on your local network, so the tablet and phone can reach it.
 
-## Data
+**On the tablet and phone:** copy the APK to the device (USB cable, a memory card or a messaging app) and open it.
+Android asks you to allow installing apps from that source; allow it, then tap **Install**.
 
-All data lives in one SQLite file, `sonbola.db`, in the app data directory
-(macOS: `~/Library/Application Support/com.sonbola.app/`). Back it up by copying the file while the app is closed.
-Schema migrations are in `crates/core/migrations/` and run on startup (`PRAGMA user_version`).
+## First start
 
-## Layout
+Open Sonbola on the PC. It asks for the bakery's name and currency. Turn on **إضافة بيانات تجريبية** to load a week of
+sample data so you can look around. When you're ready to start for real, remove it from
+**الإعدادات → مسح البيانات التجريبية**. The bakery name and currency stay.
 
-- `crates/core/` — schema, migrations and business rules (costing, production, purchases, shifts, reports…),
-  unit-tested; no Tauri dependency.
-- `apps/desktop/` — the Tauri desktop app; `src/commands.rs` has one Tauri command per service function.
-- `apps/desktop/src/server.rs` — LAN API for the Android devices (port 47123); `tray.rs` — tray icon and window
-  lifecycle; `windows/hooks.nsh` — installer hooks adding the Windows Firewall rule.
-- `src/api/` — typed command wrappers and Arabic labels; `src/pages/` — screens.
-- `src/lib/costing.ts` mirrors the Rust `unit_costs` formula for live previews; keep them in sync.
+## Connect the tablet and the phone
 
-## First run, demo data and backups
+1. On the PC, open **الإعدادات → الأجهزة → ربط جهاز**. A QR code and a 6-digit code appear. They're valid for 10
+   minutes.
+2. On the tablet or phone, open Sonbola and tap **مسح رمز الربط** to scan the QR code. If scanning doesn't work, type the
+   PC's address and the 6-digit code shown on the PC instead.
+3. Do the same for the other device.
 
-- On first launch the app asks for the bakery name and currency. The **إضافة بيانات تجريبية** switch loads a week of
-  purchases, production, shifts, sales, expenses and diesel logs so you can explore; **الإعدادات → مسح البيانات التجريبية**
-  removes it (and anything added since) and keeps the name/currency.
-- **الإعدادات → النسخ الاحتياطي**: *تصدير* writes all data to one `.sonbola` file (a SQLite snapshot); *استيراد*
-  replaces the current data with a chosen file (also offered on the first-run screen). Before every import the current data is
-  saved to `backups/before-import-<time>.sonbola` in the app data folder.
+The same screen on the PC lists every connected device and when it last synced. If a device is lost or replaced, remove
+it there.
 
-## Devices and the tray
+<img src="docs/screenshots/pairing-phone.png" alt="The pairing screen on the phone" width="30%">
 
-- **الإعدادات → الأجهزة → ربط جهاز** shows a QR code and a one-time 6-digit code (valid 10 minutes) for the POS
-  tablet or the manager phone; the same card lists devices with their last sync and revokes them.
-- Closing the window keeps Sonbola running in the tray, so devices keep syncing; quit from the tray icon. Installed
-  builds start with Windows by default (hidden in the tray); **الإعدادات → التشغيل** turns that off.
-- The installer adds a Windows Firewall rule allowing the app on the local subnet; the uninstaller removes it.
+> **Tip:** ask whoever set up your router to give the PC a fixed address. Otherwise the address can change and the
+> devices may need to be connected again.
 
-## Management PIN, product units and production entry
+## Everyday use
 
-- **الإعدادات → رمز دخول الإدارة** locks the app with a 4–8 digit PIN, asked at start and whenever the window is opened
-  from the tray; the manager phone app uses the same PIN. Activating it shows a one-time **recovery code**; since the app
-  is offline, that code is the only way to reset a forgotten PIN («نسيت الرمز؟» on the PIN prompt), and each reset issues
-  a new code. The PIN and code are stored as salted hashes; this is a screen lock, not encryption of the database file.
-  Clearing demo data keeps the PIN.
-- **Product units**: each product has a unit of measure (حبة, كغ, غ, لتر, مل, عبوة, صينية), chosen in the product form.
-  The recipe yield, price, cost, stock, low-stock level, production, POS quantity, adjustments and reports are all in that
-  unit. Count units (حبة, عبوة, صينية) take whole numbers; weight and volume units take up to 3 decimals (e.g. 0.75 كغ at
-  the POS tablet). The unit is locked once the product has a production, sale or stock adjustment.
-- **الإنتاج** can be entered in the product's unit, in batches, or as kg of dough. Dough weight is converted to the
-  product's unit through the recipe (full dough weight, or the weight of one chosen ingredient such as flour); the history
-  shows both.
+**At the counter (tablet):** open a shift with the cash in the drawer (**فتح وردية**), tap products to sell them and
+finish each sale with **إتمام البيع (نقداً)**. **إلغاء الفاتورة** cancels the last sale and puts its products back in
+stock. At the end of the day, **إغلاق الوردية** asks for the cash you counted and shows the difference from what was
+expected. The chip at the top shows **متصل** when the tablet can reach the PC. If it can't, keep selling: everything is
+saved on the tablet and sent as soon as the connection returns.
+
+**Manager (phone):** **اليوم** shows today's sales, the open shift and profit; **إدخال** records a daily sale, an
+expense, production or a diesel reading; **المخزون** shows what's running low; **السجل** shows entries not yet
+received by the PC. New entries work without a connection and are sent later. Changing or deleting something that's
+already on the PC needs a connection.
+
+**On the PC:** everything else: ingredients, recipes, purchases, production, staff and pay, expenses, diesel and reports.
+
+## Keep the PC running
+
+Closing the Sonbola window doesn't stop it. It keeps running next to the clock (the system tray) so the tablet and phone
+can keep syncing. To really quit, use the tray icon. Sonbola starts with Windows, hidden in the tray. You can turn that
+off in **الإعدادات → التشغيل**.
+
+## Protect the management screens with a PIN
+
+In **الإعدادات → رمز دخول الإدارة**, choose a 4–8 digit PIN. The PC asks for it whenever the window is opened, and the
+manager phone uses the same PIN. When you turn it on, Sonbola shows a **recovery code once**. Write it down and keep it
+somewhere safe: it is the only way to reset a forgotten PIN (**نسيت الرمز؟** on the PIN screen).
+
+## Products sold by weight or volume
+
+Each product has a unit: حبة (piece), كغ, غ, لتر, مل, عبوة (pack) or صينية (tray). Its price, stock, recipe yield and
+production are all in that unit. Pieces, packs and trays are sold in whole numbers. Weights and volumes can be fractional,
+for example 0.75 كغ at the tablet. Once a product has been produced, sold or had its stock adjusted, its unit can no longer
+be changed.
+
+Production can be entered in the product's own unit, in batches, or as kilograms of dough. Sonbola converts dough to the
+product's unit using the recipe.
+
+## Back up your data
+
+In **الإعدادات → النسخ الاحتياطي**, **تصدير** saves all your data to one `.sonbola` file. Do this regularly and keep
+copies off the PC, for example on a USB stick. **استيراد** restores from such a file. It replaces the current data,
+and Sonbola keeps a copy of what it replaced first. The tablet and phone stay connected after a restore. If one of them
+still had unsent sales or entries, it asks whether to send them into the restored data (**إرسال**) or drop them
+(**حذفها**).
+
+## Updating
+
+Download the new version from the releases page and install it over the old one on **all three devices**: the PC, the
+tablet and the phone. Your data and connections are kept. If a device is too old to work with the PC, it shows a red
+message asking you to update it. The tablet keeps selling meanwhile and sends everything once it's updated.
+
+## Troubleshooting
+
+- **The tablet or phone shows غير متصل.** Check that it is on the same Wi-Fi as the PC and that Sonbola is running on
+  the PC (look for the tray icon). If the PC's address changed, connect the device again.
+- **The app looks broken on an older tablet.** Update **Android System WebView** on the tablet. If the device has no
+  Play Store, install it from an APK.
+- **Forgot the PIN.** Use **نسيت الرمز؟** with the recovery code.
+- **A device warns that its clock is off.** Its date or time differs from the PC by more than 5 minutes. Fix it in the
+  device's date and time settings so sales are recorded at the right time.
+
+## For developers
+
+Building, the project layout and releases are covered in [DEVELOPMENT.md](DEVELOPMENT.md).
